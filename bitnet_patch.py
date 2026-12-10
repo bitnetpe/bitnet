@@ -97,6 +97,15 @@ once('src/platform/windows.rs',
 """    let caption = format!("{} - mensaje", crate::get_app_name())
         .encode_utf16()""", '{} - mensaje')
 
+print('1c. nombre del programa en sysinfo (src/hbbs_http/sync.rs)')
+# La consola distingue el cliente Bitnet del RustDesk oficial por este campo.
+once('src/hbbs_http/sync.rs',
+"""                    v["version"] = json!(crate::VERSION);
+""",
+"""                    v["version"] = json!(crate::VERSION);
+                    v["app_name"] = json!(crate::get_app_name());
+""", 'v["app_name"] = json!(crate::get_app_name());')
+
 print('2. plantilla de configuración y generador')
 template = {
     'app-name': APP_NAME,
