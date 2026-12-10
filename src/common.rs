@@ -2516,6 +2516,14 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
+    // Bitnet: configuración compilada dentro del programa (res/bitnet-client.json, rellenada
+    // en la compilación con el servidor de Bitnet). Va primero: un custom.txt firmado la ampliaría.
+    match serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(include_str!(
+        "../res/bitnet-client.json"
+    )) {
+        Ok(data) => apply_custom_client(data),
+        Err(e) => log::error!("Bitnet: configuración interna no válida: {}", e),
+    }
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
@@ -2627,13 +2635,18 @@ pub fn read_custom_client(config: &str) {
         log::error!("Failed to dec custom client config");
         return;
     };
-    let Ok(mut data) =
+    let Ok(data) =
         serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
     else {
         log::error!("Failed to parse custom client config");
         return;
     };
+    apply_custom_client(data);
+}
 
+/// Bitnet: aplica una configuración de cliente personalizado ya comprobada
+/// (la firmada de custom.txt o la compilada dentro del programa).
+pub fn apply_custom_client(mut data: std::collections::HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {
         if let Some(app_name) = app_name.as_str() {
             *config::APP_NAME.write().unwrap() = app_name.to_owned();

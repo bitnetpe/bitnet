@@ -1,0 +1,13 @@
+{
+  "app-name": "BitnetSoporte",
+  "override-settings": {
+    "custom-rendezvous-server": "",
+    "relay-server": "",
+    "api-server": "",
+    "key": "",
+    "enable-check-update": "N",
+    "allow-auto-update": "N",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y"
+  }
+}
