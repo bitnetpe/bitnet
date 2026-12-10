@@ -234,10 +234,66 @@ named['build-RustDeskTempTopMostWindow'] = drop_arm(named['build-RustDeskTempTop
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
 wf = '# Generado por bitnet_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.\n' + wf
 wr('.github/workflows/bitnet-windows.yml', wf)
-KEEP_WF = {'bitnet-windows.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
+RELEASE_WF = '''name: Bitnet Soporte - publicar versión
+
+# Publica como Release el instalador de una compilación terminada de «Bitnet Soporte - Windows x64».
+# La consola de Bitnet descarga de aquí la última versión y comprueba su huella SHA-256.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "ID de la ejecución de «Bitnet Soporte - Windows x64» (el número de su URL)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Comprobar la compilación
+        id: run
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id no es un número"; exit 1; }
+          gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json workflowName,conclusion,headSha,headBranch > run.json
+          cat run.json
+          [ "$(jq -r .workflowName run.json)" = "Bitnet Soporte - Windows x64" ] || { echo "No es una compilación de Bitnet Soporte"; exit 1; }
+          [ "$(jq -r .conclusion run.json)" = "success" ] || { echo "La compilación no terminó bien"; exit 1; }
+          echo "sha=$(jq -r .headSha run.json)" >> "$GITHUB_OUTPUT"
+          echo "branch=$(jq -r .headBranch run.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Descargar el instalador y comprobar su huella
+        id: files
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n bitnet-soporte-windows-x86_64 -D out
+          cd out && sha256sum -c SHA256SUMS.txt
+          exe=$(ls bitnet-soporte-*-x86_64.exe)
+          ver=${exe#bitnet-soporte-}; ver=${ver%-x86_64.exe}
+          [[ "$ver" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Nombre inesperado: $exe"; exit 1; }
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=bitnet-$ver-r$RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar
+        run: |
+          set -euo pipefail
+          notes="Bitnet Soporte ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
+
+          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver BITNET.md."
+          gh release create "${{ steps.files.outputs.tag }}" out/bitnet-soporte-*-x86_64.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Bitnet Soporte ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+'''
+wr('.github/workflows/bitnet-release.yml', RELEASE_WF)
+KEEP_WF = {'bitnet-windows.yml', 'bitnet-release.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
 for f in (root / '.github/workflows').iterdir():
     if f.name not in KEEP_WF: f.unlink(); print(f'  quitado: {f.name}')
-print('  escrito: .github/workflows/bitnet-windows.yml')
+print('  escritos: .github/workflows/bitnet-windows.yml, bitnet-release.yml')
 
 print('6. aviso de licencia')
 wr('BITNET.md', f'''# {PRODUCT}
