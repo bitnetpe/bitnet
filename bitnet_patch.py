@@ -108,7 +108,7 @@ once('src/hbbs_http/sync.rs',
 
 print('1d. Acerca de e instalador: enlaces de Bitnet y copyright (flutter)')
 # El aviso de RustDesk y la licencia se mantienen: la AGPL-3.0 (sección 5.d) pide conservar los avisos legales.
-BITNET_PRIVACY = 'https://bitnet.pe/politica-de-privacidad/'
+BITNET_PRIVACY = 'https://bitnet.pe/privacidad.html'
 BITNET_WEB = 'https://bitnet.pe/'
 DSP = 'flutter/lib/desktop/pages/desktop_setting_page.dart'
 once(DSP, "launchUrlString('https://rustdesk.com/privacy.html');", f"launchUrlString('{BITNET_PRIVACY}');", BITNET_PRIVACY)
