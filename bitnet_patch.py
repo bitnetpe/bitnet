@@ -106,6 +106,38 @@ once('src/hbbs_http/sync.rs',
                     v["app_name"] = json!(crate::get_app_name());
 """, 'v["app_name"] = json!(crate::get_app_name());')
 
+print('1d. Acerca de e instalador: enlaces de Bitnet y copyright (flutter)')
+# El aviso de RustDesk y la licencia se mantienen: la AGPL-3.0 (sección 5.d) pide conservar los avisos legales.
+BITNET_PRIVACY = 'https://bitnet.pe/politica-de-privacidad/'
+BITNET_WEB = 'https://bitnet.pe/'
+DSP = 'flutter/lib/desktop/pages/desktop_setting_page.dart'
+once(DSP, "launchUrlString('https://rustdesk.com/privacy.html');", f"launchUrlString('{BITNET_PRIVACY}');", BITNET_PRIVACY)
+once(DSP, "launchUrlString('https://rustdesk.com');", f"launchUrlString('{BITNET_WEB}');", f"launchUrlString('{BITNET_WEB}');")
+once(DSP, "decoration: const BoxDecoration(color: Color(0xFF2c8cff)),", "decoration: const BoxDecoration(color: Color(0xFF06111D)),", "Color(0xFF06111D)")
+once(DSP,
+"""                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\\n$license',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          Text(
+                            translate('Slogan_tip'),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white),
+                          )""",
+"""                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Bitnet S.A.C.\\n$license',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          Text(
+                            'Basado en RustDesk, Copyright © Purslane Tech Pte. Ltd.\\nSoftware libre bajo la licencia GNU AGPL-3.0.',
+                            style: const TextStyle(color: Color(0xFF3DDC84)),
+                          ).marginOnly(top: 8)""", 'Bitnet S.A.C.')
+IP = 'flutter/lib/desktop/pages/install_page.dart'
+s_ip = rd(IP)
+if BITNET_PRIVACY in s_ip: print(f'  ya aplicado: {IP}')
+else:
+    if s_ip.count("'https://rustdesk.com/privacy.html'") != 2: sys.exit(f'ERROR: {IP}: enlace de privacidad inesperado. Revisar a mano.')
+    wr(IP, s_ip.replace("'https://rustdesk.com/privacy.html'", f"'{BITNET_PRIVACY}'")); print(f'  cambiado: {IP}')
+
 print('2. plantilla de configuración y generador')
 template = {
     'app-name': APP_NAME,
