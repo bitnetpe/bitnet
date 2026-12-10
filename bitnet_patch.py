@@ -1,0 +1,216 @@
+"""Aplica los cambios de «Bitnet Soporte» a una copia del código de RustDesk (probado con la etiqueta 1.5.5).
+
+Uso:  py -3.11 bitnet_patch.py <carpeta-de-rustdesk>
+
+Qué cambia (y nada más):
+  1. src/common.rs: el programa aplica al arrancar una configuración compilada dentro
+     (res/bitnet-client.json): nombre «BitnetSoporte», servidor de Bitnet fijo y opciones.
+     El mecanismo es el mismo que el de los clientes personalizados de RustDesk; solo se
+     separa la parte que aplica la configuración de la que comprueba su firma.
+  2. res/bitnet-client.json: plantilla SIN datos del servidor. En la compilación la rellena
+     res/bitnet_config.py con los secretos del repositorio (no quedan en el código público).
+  3. Iconos con la marca Bitnet (provisionales, mismos colores que la consola).
+  4. Nombre y descripción del producto en los metadatos de Windows.
+  5. .github/workflows/bitnet-windows.yml: compilación solo de Windows x64, a mano, que publica
+     el instalador como «bitnet-soporte-<versión>-x86_64.exe». Se quitan los demás flujos
+     para que el fork no gaste minutos de Actions.
+
+Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
+de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
+"""
+import json, re, sys
+from pathlib import Path
+
+APP_NAME = 'BitnetSoporte'
+PRODUCT = 'Bitnet Soporte'
+COMPANY = 'Bitnet'
+BG, ACCENT = (6, 17, 29), (61, 220, 132)          # --bt-color-bg, --bt-color-accent de la consola
+
+root = Path(sys.argv[1]).resolve()
+def rd(p): return (root / p).read_text(encoding='utf-8')
+def wr(p, s): (root / p).write_text(s, encoding='utf-8', newline='\n')
+def once(path, old, new, marker):
+    s = rd(path)
+    if marker in s: return print(f'  ya aplicado: {path}')
+    if s.count(old) != 1: sys.exit(f'ERROR: {path}: el fragmento a cambiar no aparece una sola vez. Revisar a mano.')
+    wr(path, s.replace(old, new, 1)); print(f'  cambiado: {path}')
+
+print('1. configuración interna (src/common.rs)')
+once('src/common.rs',
+"""    let Ok(mut data) =
+        serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
+    else {
+        log::error!("Failed to parse custom client config");
+        return;
+    };
+
+    if let Some(app_name) = data.remove("app-name") {""",
+"""    let Ok(data) =
+        serde_json::from_slice::<std::collections::HashMap<String, serde_json::Value>>(&data)
+    else {
+        log::error!("Failed to parse custom client config");
+        return;
+    };
+    apply_custom_client(data);
+}
+
+/// Bitnet: aplica una configuración de cliente personalizado ya comprobada
+/// (la firmada de custom.txt o la compilada dentro del programa).
+pub fn apply_custom_client(mut data: std::collections::HashMap<String, serde_json::Value>) {
+    if let Some(app_name) = data.remove("app-name") {""", 'pub fn apply_custom_client(')
+once('src/common.rs',
+"""pub fn load_custom_client() {
+""",
+"""pub fn load_custom_client() {
+    // Bitnet: configuración compilada dentro del programa (res/bitnet-client.json, rellenada
+    // en la compilación con el servidor de Bitnet). Va primero: un custom.txt firmado la ampliaría.
+    match serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(include_str!(
+        "../res/bitnet-client.json"
+    )) {
+        Ok(data) => apply_custom_client(data),
+        Err(e) => log::error!("Bitnet: configuración interna no válida: {}", e),
+    }
+""", 'res/bitnet-client.json')
+
+print('2. plantilla de configuración y generador')
+template = {
+    'app-name': APP_NAME,
+    'override-settings': {
+        'custom-rendezvous-server': '', 'relay-server': '', 'api-server': '', 'key': '',
+        'enable-check-update': 'N', 'allow-auto-update': 'N',   # actualiza Bitnet, no el programa solo
+        'hide-server-settings': 'Y', 'hide-proxy-settings': 'Y',  # el servidor no se cambia desde el programa
+    },
+}
+wr('res/bitnet-client.json', json.dumps(template, indent=2, ensure_ascii=False) + '\n')
+wr('res/bitnet_config.py', '''"""Rellena res/bitnet-client.json con el servidor de Bitnet (secretos del repositorio). Lo usa la compilación."""
+import base64, json, os, re, sys
+path = sys.argv[1]
+env = {k: os.environ.get(k, '').strip() for k in ('BITNET_ID_SERVER', 'BITNET_RELAY_SERVER', 'BITNET_API_SERVER', 'BITNET_KEY')}
+missing = [k for k, v in env.items() if not v]
+if missing: sys.exit('Faltan secretos del repositorio: ' + ', '.join(missing))
+host = re.compile(r'^[A-Za-z0-9.-]+(:\\d{1,5})?$')
+for k in ('BITNET_ID_SERVER', 'BITNET_RELAY_SERVER'):
+    if not host.match(env[k]): sys.exit(f'{k} no parece un nombre o IP de servidor')
+if not re.match(r'^https?://[A-Za-z0-9.-]+(:\\d{1,5})?/?$', env['BITNET_API_SERVER']): sys.exit('BITNET_API_SERVER debe ser http(s)://servidor[:puerto]')
+try: ok = len(base64.b64decode(env['BITNET_KEY'], validate=True)) == 32
+except Exception: ok = False
+if not ok: sys.exit('BITNET_KEY no es la clave pública de hbbs (base64 de 32 bytes)')
+cfg = json.load(open(path, encoding='utf-8'))
+o = cfg['override-settings']
+o['custom-rendezvous-server'], o['relay-server'] = env['BITNET_ID_SERVER'], env['BITNET_RELAY_SERVER']
+o['api-server'], o['key'] = env['BITNET_API_SERVER'].rstrip('/'), env['BITNET_KEY']
+json.dump(cfg, open(path, 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
+print('configuración de Bitnet escrita (servidor', env['BITNET_ID_SERVER'] + ')')
+''')
+print('  escrito: res/bitnet-client.json, res/bitnet_config.py')
+
+print('3. iconos')
+from PIL import Image, ImageDraw
+def icon(size):
+    S = 1024; im = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * 7 / 32), fill=BG + (255,))
+    c, r, w = S / 2, S * 10.5 / 32, int(S * 3 / 32)
+    d.ellipse([c - r - w / 2, c - r - w / 2, c + r + w / 2, c + r + w / 2], outline=ACCENT + (255,), width=w)
+    d.ellipse([c - S * 3.6 / 32, c - S * 3.6 / 32, c + S * 3.6 / 32, c + S * 3.6 / 32], fill=ACCENT + (255,))
+    return im.resize((size, size), Image.LANCZOS)
+ICO = [(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (96, 96), (128, 128), (256, 256)]
+for p in ('res/icon.ico', 'flutter/windows/runner/resources/app_icon.ico'): icon(256).save(root / p, sizes=ICO)
+icon(32).save(root / 'res/tray-icon.ico', sizes=[(32, 32)])
+for p, n in (('res/icon.png', 1024), ('res/mac-icon.png', 1024), ('res/32x32.png', 32), ('res/64x64.png', 64), ('res/128x128.png', 128), ('res/128x128@2x.png', 256)):
+    icon(n).save(root / p)
+wr('flutter/assets/icon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#06111D"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="#3DDC84" stroke-width="3"/><circle cx="16" cy="16" r="3.6" fill="#3DDC84"/></svg>\n')
+print('  escritos: .ico, .png e icon.svg')
+
+print('4. metadatos de Windows')
+copy = f'{PRODUCT}, basado en RustDesk (AGPL-3.0). RustDesk (c) Purslane Tech Pte. Ltd.'
+s = rd('flutter/windows/runner/Runner.rc')
+for k, v in (('CompanyName', COMPANY), ('FileDescription', f'{PRODUCT} (escritorio remoto)'), ('ProductName', PRODUCT), ('LegalCopyright', copy)):
+    s, n = re.subn(rf'VALUE "{k}", ".*?" "\\0"', f'VALUE "{k}", "{v}" "\\\\0"', s)
+    if n != 1: sys.exit(f'ERROR: Runner.rc: no encuentro {k}')
+wr('flutter/windows/runner/Runner.rc', s)
+s = rd('Cargo.toml')
+for k, v in (('LegalCopyright', copy), ('ProductName', PRODUCT), ('FileDescription', f'{PRODUCT} (escritorio remoto)')):
+    s, n = re.subn(rf'^{k} = ".*"$', f'{k} = "{v}"', s, flags=re.M)
+    if n != 1: sys.exit(f'ERROR: Cargo.toml: no encuentro {k}')
+wr('Cargo.toml', s)
+print('  cambiados: Runner.rc, Cargo.toml')
+
+print('5. flujo de compilación')
+src = rd('.github/workflows/flutter-build.yml')
+head, jobs = src.split('\njobs:\n', 1)
+head = head.replace('name: Build the flutter version of the RustDesk', f'name: {PRODUCT} - Windows x64', 1)
+if '  workflow_call:' not in head: sys.exit('ERROR: flutter-build.yml ya no es workflow_call')
+head = head.replace('  workflow_call:', '  workflow_dispatch:', 1)
+head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"bitnet"', head)
+blocks = re.split(r'\n(?=  [A-Za-z0-9_-]+:\n)', jobs)
+named = {re.match(r'\s*([A-Za-z0-9_-]+):', b).group(1): b for b in blocks if re.match(r'\s*[A-Za-z0-9_-]+:', b)}
+keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter']
+for k in keep:
+    if k not in named: sys.exit(f'ERROR: no encuentro el trabajo {k}')
+def drop_arm(b):   # quita las entradas ARM de la matriz (bloques «- { ... }»)
+    return re.sub(r'\n {10}- \{[^{}]*?(?:ARM64|aarch64)[^{}]*?\}', '', b, flags=re.S)
+def steps(b):
+    parts = re.split(r'\n(?=      - name: )', b); return parts[0], parts[1:]
+def step_name(p): return re.match(r'\s*- name: (.*)', p).group(1).strip()
+pre, st = steps(drop_arm(named['build-for-windows-flutter']))
+DROP = {'Build msi', 'Build pre-built MSI template', 'Upload unsigned msi template', 'Upload signed Windows Flutter MSI', 'Publish Release',
+        'Upload signed Windows Flutter EXE', 'Verify Windows Flutter version'}
+out = []
+for p in st:
+    n = step_name(p)
+    if n in DROP: continue
+    if n == 'Build rustdesk':
+        out.append('''      - name: Bitnet - configuración interna (servidor desde los secretos)
+        shell: bash
+        env:
+          BITNET_ID_SERVER: ${{ secrets.BITNET_ID_SERVER }}
+          BITNET_RELAY_SERVER: ${{ secrets.BITNET_RELAY_SERVER }}
+          BITNET_API_SERVER: ${{ secrets.BITNET_API_SERVER }}
+          BITNET_KEY: ${{ secrets.BITNET_KEY }}
+        run: python3 res/bitnet_config.py res/bitnet-client.json
+''')
+    out.append(p)
+if not any(step_name(p) == 'Build rustdesk' for p in st): sys.exit('ERROR: no encuentro el paso «Build rustdesk»')
+out.append(f'''      - name: Bitnet - nombre final y huella
+        shell: bash
+        run: |
+          mv ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/bitnet-soporte-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe
+          cd SignOutput && sha256sum bitnet-soporte-*.exe | tee SHA256SUMS.txt
+
+      - name: Bitnet - subir instalador
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bitnet-soporte-windows-${{{{ matrix.job.arch }}}}
+          path: |
+            ./SignOutput/bitnet-soporte-*.exe
+            ./SignOutput/SHA256SUMS.txt
+          if-no-files-found: error
+''')
+named['build-for-windows-flutter'] = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
+named['build-RustDeskTempTopMostWindow'] = drop_arm(named['build-RustDeskTempTopMostWindow'])
+wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
+wf = '# Generado por bitnet_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.\n' + wf
+wr('.github/workflows/bitnet-windows.yml', wf)
+KEEP_WF = {'bitnet-windows.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
+for f in (root / '.github/workflows').iterdir():
+    if f.name not in KEEP_WF: f.unlink(); print(f'  quitado: {f.name}')
+print('  escrito: .github/workflows/bitnet-windows.yml')
+
+print('6. aviso de licencia')
+wr('BITNET.md', f'''# {PRODUCT}
+
+Programa de soporte remoto de Bitnet. Es **RustDesk {re.search(r'VERSION: "([0-9.]+)"', src).group(1)}** con estos cambios, todos generados por `bitnet_patch.py`:
+
+- configuración compilada dentro (`res/bitnet-client.json`): nombre «{APP_NAME}», servidor de Bitnet fijo,
+  sin comprobación de actualizaciones y sin ajustes de servidor visibles;
+- iconos y metadatos de Windows con la marca Bitnet;
+- compilación solo de Windows x64 (`.github/workflows/bitnet-windows.yml`).
+
+RustDesk es software libre bajo la licencia **AGPL-3.0** (ver `LICENCE`); este programa también.
+El código fuente completo de cada versión distribuida está en este repositorio.
+RustDesk es una marca de Purslane Tech Pte. Ltd.; {PRODUCT} no es un producto de RustDesk ni está respaldado por ellos.
+
+El servidor no está en el código: se pone en la compilación con los secretos del repositorio
+`BITNET_ID_SERVER`, `BITNET_RELAY_SERVER`, `BITNET_API_SERVER` y `BITNET_KEY`.
+''')
+print('listo')
