@@ -159,6 +159,15 @@ out = []
 for p in st:
     n = step_name(p)
     if n in DROP: continue
+    if n == 'Install flutter':
+        # La imagen windows-2022 de GitHub dejó de traer unzip (diciembre 2026): sin él,
+        # subosito/flutter-action no descomprime Flutter y «flutter» no existe después.
+        out.append('''      - name: Bitnet - asegurar unzip
+        shell: bash
+        run: |
+          command -v unzip || choco install unzip -y --no-progress
+          unzip -v | head -1
+''')
     if n == 'Build rustdesk':
         out.append('''      - name: Bitnet - configuración interna (servidor desde los secretos)
         shell: bash

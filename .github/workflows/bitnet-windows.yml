@@ -189,6 +189,12 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      - name: Bitnet - asegurar unzip
+        shell: bash
+        run: |
+          command -v unzip || choco install unzip -y --no-progress
+          unzip -v | head -1
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
