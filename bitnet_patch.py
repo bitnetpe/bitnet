@@ -72,6 +72,31 @@ once('src/common.rs',
     }
 """, 'res/bitnet-client.json')
 
+print('1b. instalador de Windows (src/platform/windows.rs)')
+# El paquete trae «rustdesk.exe», pero con otro nombre de aplicación la instalación busca
+# «BitnetSoporte.exe». update_me ya renombra (rename_exe_cmd); install_me no lo hacía.
+once('src/platform/windows.rs',
+"""md \\"{path}\\"
+{copy_exe}
+reg add {subkey} /f
+""",
+"""md \\"{path}\\"
+{copy_exe}
+{rename_exe}
+reg add {subkey} /f
+""", '{copy_exe}\n{rename_exe}\nreg add {subkey} /f')
+once('src/platform/windows.rs',
+"""        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        import_config = get_import_config(&exe),""",
+"""        copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        rename_exe = rename_exe_cmd(&src_exe, &path)?,
+        import_config = get_import_config(&exe),""", 'rename_exe = rename_exe_cmd(&src_exe, &path)?,\n        import_config')
+once('src/platform/windows.rs',
+"""    let caption = "RustDesk Output"
+        .encode_utf16()""",
+"""    let caption = format!("{} - mensaje", crate::get_app_name())
+        .encode_utf16()""", '{} - mensaje')
+
 print('2. plantilla de configuración y generador')
 template = {
     'app-name': APP_NAME,
