@@ -127,10 +127,28 @@ once(DSP,
 """                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Bitnet S.A.C.\\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
-                          Text(
+                          InkWell(
+                            onTap: () => launchUrlString('https://github.com/bitnetpe/bitnet/blob/HEAD/BITNET.md'),
+                            child: Text(
+                              'Software libre bajo la licencia GNU AGPL-3.0.',
+                              style: const TextStyle(color: Color(0xFF3DDC84), decoration: TextDecoration.underline, decorationColor: Color(0xFF3DDC84)),
+                            ),
+                          ).marginOnly(top: 8)""", 'Bitnet S.A.C.')
+# Versiones anteriores de este parche mostraban «Basado en RustDesk…»: pasar al enlace a los avisos legales
+# (la AGPL-3.0, sección 5.d, pide que el programa muestre el aviso de copyright y cómo ver la licencia).
+s_dsp = rd(DSP)
+OLD_NOTICE = """                          Text(
                             'Basado en RustDesk, Copyright © Purslane Tech Pte. Ltd.\\nSoftware libre bajo la licencia GNU AGPL-3.0.',
                             style: const TextStyle(color: Color(0xFF3DDC84)),
-                          ).marginOnly(top: 8)""", 'Bitnet S.A.C.')
+                          ).marginOnly(top: 8)"""
+if OLD_NOTICE in s_dsp:
+    wr(DSP, s_dsp.replace(OLD_NOTICE, """                          InkWell(
+                            onTap: () => launchUrlString('https://github.com/bitnetpe/bitnet/blob/HEAD/BITNET.md'),
+                            child: Text(
+                              'Software libre bajo la licencia GNU AGPL-3.0.',
+                              style: const TextStyle(color: Color(0xFF3DDC84), decoration: TextDecoration.underline, decorationColor: Color(0xFF3DDC84)),
+                            ),
+                          ).marginOnly(top: 8)""")); print(f'  cambiado: {DSP} (aviso legal como enlace)')
 IP = 'flutter/lib/desktop/pages/install_page.dart'
 s_ip = rd(IP)
 if BITNET_PRIVACY in s_ip: print(f'  ya aplicado: {IP}')
@@ -330,14 +348,23 @@ print('  escritos: .github/workflows/bitnet-windows.yml, bitnet-release.yml')
 print('6. aviso de licencia')
 wr('BITNET.md', f'''# {PRODUCT}
 
-Programa de soporte remoto de Bitnet. Es **RustDesk {re.search(r'VERSION: "([0-9.]+)"', src).group(1)}** con estos cambios, todos generados por `bitnet_patch.py`:
+Programa de soporte remoto de Bitnet. Es **RustDesk {re.search(r'^version = "([0-9.]+)"', rd('Cargo.toml'), re.M).group(1)}** con estos cambios, todos generados por `bitnet_patch.py`:
 
 - configuración compilada dentro (`res/bitnet-client.json`): nombre «{APP_NAME}», servidor de Bitnet fijo,
   sin comprobación de actualizaciones y sin ajustes de servidor visibles;
 - iconos y metadatos de Windows con la marca Bitnet;
 - compilación solo de Windows x64 (`.github/workflows/bitnet-windows.yml`).
 
-RustDesk es software libre bajo la licencia **AGPL-3.0** (ver `LICENCE`); este programa también.
+## Avisos legales
+
+Copyright © Bitnet S.A.C., por sus cambios.
+Basado en RustDesk, Copyright © Purslane Tech Pte. Ltd. y colaboradores.
+
+Este programa es software libre: puede redistribuirlo y modificarlo bajo los términos de la
+**GNU Affero General Public License, versión 3** (AGPL-3.0), publicada por la Free Software Foundation.
+Se distribuye **sin ninguna garantía**, ni siquiera la implícita de comerciabilidad o idoneidad para un
+propósito particular. El texto completo de la licencia está en el archivo `LICENCE` de este repositorio
+y en https://www.gnu.org/licenses/agpl-3.0.html.
 El código fuente completo de cada versión distribuida está en este repositorio.
 RustDesk es una marca de Purslane Tech Pte. Ltd.; {PRODUCT} no es un producto de RustDesk ni está respaldado por ellos.
 

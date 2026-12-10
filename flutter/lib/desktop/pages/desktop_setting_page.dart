@@ -2692,9 +2692,12 @@ class _AboutState extends State<_About> {
                             'Copyright © ${DateTime.now().toString().substring(0, 4)} Bitnet S.A.C.\n$license',
                             style: const TextStyle(color: Colors.white),
                           ),
-                          Text(
-                            'Basado en RustDesk, Copyright © Purslane Tech Pte. Ltd.\nSoftware libre bajo la licencia GNU AGPL-3.0.',
-                            style: const TextStyle(color: Color(0xFF3DDC84)),
+                          InkWell(
+                            onTap: () => launchUrlString('https://github.com/bitnetpe/bitnet/blob/HEAD/BITNET.md'),
+                            child: Text(
+                              'Software libre bajo la licencia GNU AGPL-3.0.',
+                              style: const TextStyle(color: Color(0xFF3DDC84), decoration: TextDecoration.underline, decorationColor: Color(0xFF3DDC84)),
+                            ),
                           ).marginOnly(top: 8)
                         ],
                       ),
