@@ -28,6 +28,8 @@ export interface SessionEvents {
   /** texto copiado en el equipo remoto */
   clipboard(text: string): void;
   closed(reason: string): void;
+  /** mensaje de chat del usuario del equipo remoto */
+  chat?(text: string): void;
   /** mensajes de archivos (file_response / file_action), solo en sesiones de archivos */
   file?(m: Msg): void;
   /** sesión de archivos lista (después de iniciar sesión) */
@@ -213,6 +215,7 @@ export class Session {
       else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);
       else if (m.misc) {
         if (m.misc.close_reason) { this.ev.error(m.misc.close_reason); this.stop(); return; }
+        if (m.misc.chat_message?.text) this.ev.chat?.(m.misc.chat_message.text);
         if (m.misc.audio_format) this.ev.audioFormat?.({ sampleRate: m.misc.audio_format.sample_rate ?? 48000, channels: m.misc.audio_format.channels ?? 2 });
         if (m.misc.switch_display) { this.setDisplay(m.misc.switch_display); this.ev.display(m.misc.switch_display.display ?? 0); }
       }
@@ -330,6 +333,14 @@ export class Session {
   }
 
   get remotePlatform() { return this.platform; }
+
+  chat(text: string) { if (text) this.ch?.send({ misc: { chat_message: { text } } }); }
+
+  /** Reinicia el equipo remoto (necesita el permiso «reiniciar» en el equipo). */
+  restartRemote() { this.ch?.send({ misc: { restart_remote_device: true } }); }
+
+  /** Bloquea la sesión de Windows del equipo cuando el técnico se desconecta. */
+  lockAfter(on: boolean) { this.ch?.send({ misc: { option: { lock_after_session_end: on ? 'Yes' : 'No' } } }); }
 
   /** Bloquea el teclado y el ratón del usuario remoto mientras dure la sesión (solo Windows). */
   blockInput(on: boolean) {

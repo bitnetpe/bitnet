@@ -1,4 +1,4 @@
-import { Session, type Endpoints } from './session';
+import { Session, type Credential, type Endpoints } from './session';
 import { FileManager, type Entry, type Transfer } from './files';
 import { AudioPlayer } from './audio';
 
@@ -21,6 +21,7 @@ field('key').value = q.get('key') ?? saved.key ?? import.meta.env.VITE_DEV_KEY ?
 const myName = q.get('name') || 'Técnico Bitnet (web)';
 
 let session: Session | null = null;
+let restarting = false;
 let target: { ep: Endpoints; id: string } | null = null;
 const player = new AudioPlayer();
 
@@ -31,6 +32,10 @@ function setStatus(t: string, error = false) {
 
 function reset() {
   session = null;
+  stopRetry();
+  wasConnected = false;
+  restarting = false;
+  $('chat').hidden = true;
   closeFiles();
   player.stop();
   $<HTMLInputElement>('sound').checked = false;
@@ -45,6 +50,27 @@ function reset() {
   if (document.fullscreenElement) void document.exitFullscreen();
 }
 
+// Reconexión: tras un corte (red, reinicio del equipo) se vuelve a entrar con la misma credencial.
+let wasConnected = false;
+let userHangup = false;
+let retry: ReturnType<typeof setTimeout> | null = null;
+let retryUntil = 0;
+
+function stopRetry() { if (retry) clearTimeout(retry); retry = null; retryUntil = 0; }
+
+
+let lastCred: Credential | null = null;
+function scheduleReconnect(why: string, seconds: number) {
+  const cred = (lastCred = session?.credential ?? lastCred);
+  if (!target || !cred?.p1 || userHangup) return false;
+  if (!retryUntil) retryUntil = Date.now() + seconds * 1000;
+  if (Date.now() > retryUntil) return false;
+  const left = Math.max(0, Math.round((retryUntil - Date.now()) / 1000));
+  setStatus(`${why} Reconectando… (hasta ${left} s más)`);
+  retry = setTimeout(() => startSession(cred), 3000);
+  return true;
+}
+
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   const id = field('rid').value.replace(/\s+/g, '');
@@ -52,10 +78,26 @@ form.addEventListener('submit', (e) => {
   localStorage.setItem('bitnet-web', JSON.stringify({ rs: ep.rendezvous, relay: ep.relay, key: ep.key }));
   form.hidden = true;
   target = { ep, id };
+  userHangup = false;
+  wasConnected = false;
+  lastCred = null;
+  stopRetry();
+  startSession(null);
+});
+
+function startSession(reuse: Credential | null) {
+  if (!target) return;
+  const { ep, id } = target;
+  closeFiles();
   session = new Session(ep, id, myName, {
     status: (t) => setStatus(t),
-    error: (t) => { setStatus(t, true); if (!canvas.hidden || !pwForm.hidden) return; reset(); setStatus(t, true); },
+    error: (t) => {
+      // durante la reconexión, un intento fallido (equipo aún apagado) solo programa otro
+      if (retryUntil && scheduleReconnect('El equipo aún no responde.', 0)) return;
+      setStatus(t, true); if (!canvas.hidden || !pwForm.hidden) return; reset(); setStatus(t, true);
+    },
     needPassword: (wrong) => {
+      stopRetry();
       pwForm.hidden = false;
       $('pwmsg').textContent = wrong ? 'Contraseña incorrecta. Inténtelo de nuevo.' : `Escriba la contraseña del equipo ${id}.`;
       field('pwd').value = '';
@@ -63,6 +105,8 @@ form.addEventListener('submit', (e) => {
       setStatus('');
     },
     connected: (i) => {
+      stopRetry();
+      wasConnected = true;
       pwForm.hidden = true;
       canvas.hidden = false;
       tools.hidden = false;
@@ -73,6 +117,9 @@ form.addEventListener('submit', (e) => {
       mon.value = String(i.current);
       $('monwrap').hidden = i.displays.length < 2;
       session?.setQuality($<HTMLSelectElement>('quality').value as 'Best');
+      if ($<HTMLInputElement>('sound').checked) session?.setAudio(true);
+      if ($<HTMLInputElement>('lockend').checked) session?.lockAfter(true);
+      if ($<HTMLInputElement>('block').checked) session?.blockInput(true);
       canvas.focus();
     },
     frame: (f) => {
@@ -84,14 +131,18 @@ form.addEventListener('submit', (e) => {
       if (status.textContent) setStatus('');
     },
     clipboard: (t) => copyLocal(t),
+    chat: (t) => addChat(t, false),
     audioFormat: (f) => player.format(f),
     audio: (d) => player.push(d),
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
-    closed: (r) => { reset(); setStatus('Conexión terminada: ' + r, true); },
-  });
+    closed: (r) => {
+      if (wasConnected && scheduleReconnect('Se perdió la conexión.', restarting ? 240 : 60)) return;
+      reset(); setStatus('Conexión terminada: ' + r, true);
+    },
+  }, 'remote', reuse);
   void session.start();
-});
+}
 
 pwForm.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -99,7 +150,42 @@ pwForm.addEventListener('submit', (e) => {
   session?.login(field('pwd').value);
 });
 
-$('hangup').addEventListener('click', () => { session?.stop(); reset(); setStatus('Desconectado.'); });
+$('hangup').addEventListener('click', () => { userHangup = true; session?.stop(); reset(); setStatus('Desconectado.'); });
+$<HTMLInputElement>('lockend').addEventListener('change', (e) => { session?.lockAfter((e.target as HTMLInputElement).checked); });
+
+// ───── reiniciar el equipo remoto ─────
+const rdlg = $<HTMLDialogElement>('restartdlg');
+$('restart').addEventListener('click', () => rdlg.showModal());
+$('rcancel').addEventListener('click', () => rdlg.close());
+$('rok').addEventListener('click', () => {
+  rdlg.close();
+  restarting = true;
+  session?.restartRemote();
+  setStatus('Reiniciando el equipo remoto… se reconectará solo cuando vuelva.');
+});
+
+// ───── chat con el usuario del equipo ─────
+const chatBox = $('chat');
+const chatLog = $('chatlog');
+function addChat(text: string, mine: boolean) {
+  const li = document.createElement('li');
+  li.className = mine ? 'mine' : 'theirs';
+  li.textContent = text;
+  chatLog.append(li);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  if (!mine && chatBox.hidden) { chatBox.hidden = false; toast('Nuevo mensaje del usuario del equipo.'); }
+}
+$('chatbtn').addEventListener('click', () => { chatBox.hidden = !chatBox.hidden; if (!chatBox.hidden) $<HTMLInputElement>('chatmsg').focus(); });
+$('chatclose').addEventListener('click', () => { chatBox.hidden = true; canvas.focus(); });
+$<HTMLFormElement>('chatform').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = $<HTMLInputElement>('chatmsg');
+  const t = inp.value.trim();
+  if (!t || !session) return;
+  session.chat(t);
+  addChat(t, true);
+  inp.value = '';
+});
 $('cad').addEventListener('click', () => { session?.ctrlAltDel(); canvas.focus(); });
 $('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
 $<HTMLSelectElement>('monitor').addEventListener('change', (e) => { session?.switchDisplay(Number((e.target as HTMLSelectElement).value)); canvas.focus(); });
@@ -177,6 +263,72 @@ canvas.addEventListener('keydown', (e) => {
   else if (e.key.length === 1 && (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState('AltGraph')) session.key({ chr: e.key.toLowerCase() }, m);
   else if (e.key.length === 1) session.key({ seq: e.key }, []);
 });
+// ───── pantalla táctil (tabletas y celulares) ─────
+// Un dedo: tocar = clic, mantener = clic derecho, arrastrar = arrastrar con el botón pulsado. Dos dedos: desplazar.
+function relTouch(t: Touch): [number, number] { return rel({ clientX: t.clientX, clientY: t.clientY } as MouseEvent); }
+let touchStart: { x: number; y: number; t: number } | null = null;
+let dragging = false;
+let longPress: ReturnType<typeof setTimeout> | null = null;
+let lastTwoY = 0;
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  if (!session || viewOnly()) return;
+  if (e.touches.length === 2) { lastTwoY = (e.touches[0].clientY + e.touches[1].clientY) / 2; touchStart = null; if (longPress) clearTimeout(longPress); return; }
+  const t = e.touches[0];
+  touchStart = { x: t.clientX, y: t.clientY, t: performance.now() };
+  dragging = false;
+  session.mouse(0, 0, ...relTouch(t));
+  longPress = setTimeout(() => {
+    if (!touchStart || dragging) return;
+    const p = rel({ clientX: touchStart.x, clientY: touchStart.y } as MouseEvent);
+    session?.mouse(1, 2, ...p); session?.mouse(2, 2, ...p);
+    touchStart = null;
+  }, 600);
+}, { passive: false });
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (!session || viewOnly()) return;
+  if (e.touches.length === 2) {
+    const y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    if (Math.abs(y - lastTwoY) > 24) { session.wheel(y > lastTwoY ? 1 : -1); lastTwoY = y; }
+    return;
+  }
+  const t = e.touches[0];
+  if (touchStart && !dragging && Math.hypot(t.clientX - touchStart.x, t.clientY - touchStart.y) > 10) {
+    dragging = true;
+    if (longPress) clearTimeout(longPress);
+    session.mouse(1, 1, ...rel({ clientX: touchStart.x, clientY: touchStart.y } as MouseEvent));
+  }
+  if (dragging) session.mouse(0, 0, ...relTouch(t));
+}, { passive: false });
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  if (longPress) clearTimeout(longPress);
+  if (!session || viewOnly() || !touchStart) { touchStart = null; return; }
+  const t = e.changedTouches[0];
+  const p = relTouch(t);
+  if (dragging) session.mouse(2, 1, ...p);
+  else { session.mouse(1, 1, ...p); session.mouse(2, 1, ...p); }
+  touchStart = null; dragging = false;
+}, { passive: false });
+
+// Teclado en pantalla: un campo invisible recibe lo escrito y lo envía al equipo.
+const kbdin = $<HTMLInputElement>('kbdin');
+// un espacio de reserva: en Android el borrado no llega como tecla, solo como texto que desaparece
+const KBD_SENTINEL = ' ';
+$('kbd').addEventListener('click', () => { kbdin.value = KBD_SENTINEL; kbdin.focus(); });
+kbdin.addEventListener('input', () => {
+  const v = kbdin.value;
+  kbdin.value = KBD_SENTINEL;
+  if (!session || viewOnly()) return;
+  if (v.length < KBD_SENTINEL.length) { session.key({ control: 'Backspace' }, []); return; }
+  for (const ch of v.slice(KBD_SENTINEL.length)) session.key(ch === '\n' ? { control: 'Return' } : { seq: ch }, []);
+});
+kbdin.addEventListener('keydown', (e) => {
+  if (!session || viewOnly()) return;
+  if (SPECIAL[e.key]) { e.preventDefault(); session.key({ control: SPECIAL[e.key] }, mods(e)); }
+});
+
 // ───── portapapeles ─────
 // Ctrl+V: primero el texto de este PC pasa al portapapeles remoto y después se pulsa Ctrl+V allí.
 let pendingPaste: ReturnType<typeof setTimeout> | null = null;
