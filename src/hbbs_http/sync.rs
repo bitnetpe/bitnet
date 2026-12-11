@@ -147,6 +147,8 @@ async fn start_hbbs_sync_async() {
                 if need_upload {
                     v["version"] = json!(crate::VERSION);
                     v["app_name"] = json!(crate::get_app_name());
+                    // Bitnet: MAC e IP de cada interfaz, para el encendido remoto desde la consola
+                    v["lan"] = json!(crate::lan::bitnet_lan_interfaces());
                     v["id"] = json!(id);
                     v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
                     let ab_name = Config::get_option(keys::OPTION_PRESET_ADDRESS_BOOK_NAME);
@@ -269,6 +271,12 @@ async fn start_hbbs_sync_async() {
                                 if let Ok(conns) = serde_json::from_value::<Vec<i32>>(conns) {
                                     SENDER.lock().unwrap().send(conns).ok();
                                 }
+                        }
+                        // Bitnet: la consola pide encender equipos apagados de esta misma red (Wake-on-LAN)
+                        if let Some(wol) = rsp.remove("wol") {
+                            if let Ok(macs) = serde_json::from_value::<Vec<String>>(wol) {
+                                std::thread::spawn(move || crate::lan::bitnet_send_wol(&macs));
+                            }
                         }
                         if let Some(strategy) = rsp.remove("strategy") {
                             if let Ok(strategy) = serde_json::from_value::<StrategyOptions>(strategy) {
