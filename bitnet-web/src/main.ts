@@ -137,7 +137,7 @@ function startSession(reuse: Credential | null) {
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => {
-      if (wasConnected && scheduleReconnect('Se perdió la conexión.', restarting ? 240 : 60)) return;
+      if (wasConnected && scheduleReconnect('Se perdió la conexión.', restarting ? 600 : 60)) return;
       reset(); setStatus('Conexión terminada: ' + r, true);
     },
   }, 'remote', reuse);
