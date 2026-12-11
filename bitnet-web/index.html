@@ -29,6 +29,8 @@
           <button type="button" data-k="winl">Windows+L (Bloquear)</button>
         </div>
       </details>
+      <button id="filesbtn" type="button">Archivos</button>
+      <label title="Oír el sonido del equipo remoto"><input type="checkbox" id="sound"> Sonido</label>
       <label title="El técnico solo mira: no envía ratón ni teclado"><input type="checkbox" id="viewonly"> Solo ver</label>
       <label title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión"><input type="checkbox" id="block"> Bloquear usuario</label>
       <button id="cad" type="button">Ctrl+Alt+Supr</button>
@@ -58,6 +60,27 @@
     <p id="status" role="status" aria-live="polite"></p>
     <canvas id="screen" tabindex="0" hidden aria-label="Pantalla del equipo remoto"></canvas>
   </main>
+ <dialog id="files" aria-labelledby="fh">
+    <div class="fhead">
+      <h2 id="fh">Archivos del equipo</h2>
+      <button type="button" id="fclose" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="fbar">
+      <button type="button" id="fup" title="Carpeta superior">↑ Subir nivel</button>
+      <input id="fpath" aria-label="Carpeta del equipo remoto" spellcheck="false">
+      <button type="button" id="fgo">Ir</button>
+      <label class="btnlike">Enviar archivos al equipo<input type="file" id="fpick" multiple hidden></label>
+    </div>
+    <p id="fstatus" class="muted" role="status"></p>
+    <div class="flist" tabindex="-1">
+      <table>
+        <thead><tr><th scope="col">Nombre</th><th scope="col">Tamaño</th><th scope="col">Modificado</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead>
+        <tbody id="frows"></tbody>
+      </table>
+    </div>
+    <ul id="ftransfers" aria-label="Transferencias"></ul>
+    <p class="muted small">Arrastre archivos aquí para enviarlos a la carpeta abierta. Las carpetas se descargan en .zip.</p>
+  </dialog>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

@@ -49,6 +49,9 @@ export class Channel {
 
   setKey(key: Uint8Array) { this.key = key; }
 
+  /** bytes aún sin enviar (para no llenar la memoria al subir archivos) */
+  get buffered() { return this.ws.bufferedAmount; }
+
   private sendRaw(b: Uint8Array) {
     if (this.key) {
       this.sent += 1;

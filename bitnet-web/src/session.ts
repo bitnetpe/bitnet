@@ -28,7 +28,18 @@ export interface SessionEvents {
   /** texto copiado en el equipo remoto */
   clipboard(text: string): void;
   closed(reason: string): void;
+  /** mensajes de archivos (file_response / file_action), solo en sesiones de archivos */
+  file?(m: Msg): void;
+  /** sesión de archivos lista (después de iniciar sesión) */
+  ready?(): void;
+  /** formato del sonido remoto y sus tramas (Opus) */
+  audioFormat?(f: { sampleRate: number; channels: number }): void;
+  audio?(data: Uint8Array): void;
 }
+
+/** Credencial reutilizable para abrir otra conexión al mismo equipo sin volver a pedir la contraseña:
+ *  sha256(contraseña + sal). La contraseña en claro no se guarda. */
+export interface Credential { salt: string; p1: Uint8Array | null }
 
 const VERSION = '1.5.5';
 
@@ -50,8 +61,17 @@ export class Session {
   private platform = '';
   private quality: 'Best' | 'Balanced' | 'Low' = 'Balanced';
   private stopped = false;
+  private cred: Credential | null = null;
+  private audioOn = false;
 
-  constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents) {}
+  constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents,
+    private kind: 'remote' | 'files' = 'remote', private reuse: Credential | null = null) {}
+
+  /** para abrir la sesión de archivos con la misma contraseña */
+  get credential() { return this.cred; }
+
+  send(m: Msg) { this.ch?.send(m); }
+  get buffered() { return this.ch?.buffered ?? 0; }
 
   async start() {
     try {
@@ -73,7 +93,7 @@ export class Session {
     const rs = await Channel.open(this.ep.rendezvous);
     rs.sendRendezvous({
       punch_hole_request: {
-        id: this.id, licence_key: this.ep.key, conn_type: 'DEFAULT_CONN', nat_type: 'SYMMETRIC',
+        id: this.id, licence_key: this.ep.key, conn_type: this.connType, nat_type: 'SYMMETRIC',
         version: VERSION, force_relay: true,
       },
     });
@@ -102,7 +122,7 @@ export class Session {
     const ch = await Channel.open(this.ep.relay);
     this.ch = ch;
     ch.onClose = (r) => { if (!this.stopped) { this.stopped = true; this.ev.closed(r); } };
-    ch.sendRendezvous({ request_relay: { licence_key: this.ep.key, uuid: rr!.uuid, id: this.id } });
+    ch.sendRendezvous({ request_relay: { licence_key: this.ep.key, uuid: rr!.uuid, id: this.id, conn_type: this.connType } });
     await this.secure(rr!.pk);
     this.ev.status('Esperando al equipo remoto…');
     await this.loop();
@@ -134,21 +154,31 @@ export class Session {
     ch.setKey(key);
   }
 
+  private get connType() { return this.kind === 'files' ? 'FILE_TRANSFER' : 'DEFAULT_CONN'; }
+
   login(password: string) {
     void this.sendLogin(password);
   }
 
-  private async sendLogin(password: string) {
+  private async sendLogin(password: string | null, p1Given?: Uint8Array | null) {
     if (!this.hash) return;
-    const p1 = await sha256(password, this.hash.salt ?? '');
-    const p2 = await sha256(p1, this.hash.challenge ?? '');
-    this.ev.status('Iniciando sesión…');
+    const salt = this.hash.salt ?? '';
+    // sin contraseña (null): el equipo remoto pregunta a su usuario si acepta
+    const p1 = p1Given !== undefined ? p1Given : password === null ? null : await sha256(password, salt);
+    const p2 = p1 ? await sha256(p1, this.hash.challenge ?? '') : new Uint8Array(0);
+    this.cred = { salt, p1 };
+    this.ev.status(p1 ? 'Iniciando sesión…' : 'Esperando que el usuario del equipo acepte…');
+    const base = { username: this.id, password: p2, my_id: 'web', my_name: this.myName, version: VERSION, my_platform: 'Web' };
     this.ch?.send({
-      login_request: {
-        username: this.id, password: p2, my_id: 'web', my_name: this.myName,
-        option: { supported_decoding: { ability_vp9: 1, ability_h264: 1, prefer: 'VP9' }, image_quality: this.quality },
-        video_ack_required: true, version: VERSION, my_platform: 'Web',
-      },
+      login_request: this.kind === 'files'
+        ? { ...base, file_transfer: { dir: '', show_hidden: false } }
+        : {
+          ...base, video_ack_required: true,
+          option: {
+            supported_decoding: { ability_vp9: 1, ability_h264: 1, prefer: 'VP9' }, image_quality: this.quality,
+            disable_audio: this.audioOn ? 'No' : 'Yes',
+          },
+        },
     });
   }
 
@@ -156,23 +186,34 @@ export class Session {
     const ch = this.ch!;
     for (;;) {
       const m = await ch.next(0);
-      if (m.hash) { this.hash = m.hash; this.ev.needPassword(false); }
+      if (m.hash) {
+        this.hash = m.hash;
+        // otra conexión al mismo equipo: la sal no cambia, se reutiliza la credencial
+        if (this.reuse && this.reuse.salt === (m.hash.salt ?? '')) { const r = this.reuse; this.reuse = null; void this.sendLogin(null, r.p1); }
+        else this.ev.needPassword(false);
+      }
       else if (m.login_response) {
         const r = m.login_response;
         if (r.error) {
           if (/wrong password/i.test(r.error)) this.ev.needPassword(true);
           else this.ev.error(r.error);
-        } else if (r.peer_info) this.onPeerInfo(r.peer_info);
+        } else if (r.peer_info) {
+          if (this.kind === 'files') { this.platform = r.peer_info.platform ?? ''; this.ev.ready?.(); }
+          else this.onPeerInfo(r.peer_info);
+        }
       }
       else if (m.video_frame) this.onVideo(m.video_frame);
       else if (m.test_delay) {
         if (!m.test_delay.from_client) ch.send({ test_delay: m.test_delay });
         if (m.test_delay.last_delay) this.ev.delay(m.test_delay.last_delay);
       }
+      else if (m.file_response || m.file_action) this.ev.file?.(m);
+      else if (m.audio_frame) { if (this.audioOn && m.audio_frame.data?.length) this.ev.audio?.(m.audio_frame.data); }
       else if (m.clipboard) this.onClipboard([m.clipboard]);
       else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);
       else if (m.misc) {
         if (m.misc.close_reason) { this.ev.error(m.misc.close_reason); this.stop(); return; }
+        if (m.misc.audio_format) this.ev.audioFormat?.({ sampleRate: m.misc.audio_format.sample_rate ?? 48000, channels: m.misc.audio_format.channels ?? 2 });
         if (m.misc.switch_display) { this.setDisplay(m.misc.switch_display); this.ev.display(m.misc.switch_display.display ?? 0); }
       }
       else if (m.message_box) this.ev.error([m.message_box.title, m.message_box.text].filter(Boolean).join(': '));
@@ -281,6 +322,14 @@ export class Session {
     this.quality = q;
     this.ch?.send({ misc: { option: { image_quality: q } } });
   }
+
+  /** Sonido del equipo remoto: apagado de inicio para no gastar ancho de banda. */
+  setAudio(on: boolean) {
+    this.audioOn = on;
+    this.ch?.send({ misc: { option: { disable_audio: on ? 'No' : 'Yes' } } });
+  }
+
+  get remotePlatform() { return this.platform; }
 
   /** Bloquea el teclado y el ratón del usuario remoto mientras dure la sesión (solo Windows). */
   blockInput(on: boolean) {

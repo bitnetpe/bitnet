@@ -1,4 +1,6 @@
-import { Session } from './session';
+import { Session, type Endpoints } from './session';
+import { FileManager, type Entry, type Transfer } from './files';
+import { AudioPlayer } from './audio';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('connect');
@@ -19,6 +21,8 @@ field('key').value = q.get('key') ?? saved.key ?? import.meta.env.VITE_DEV_KEY ?
 const myName = q.get('name') || 'Técnico Bitnet (web)';
 
 let session: Session | null = null;
+let target: { ep: Endpoints; id: string } | null = null;
+const player = new AudioPlayer();
 
 function setStatus(t: string, error = false) {
   status.textContent = t;
@@ -27,6 +31,9 @@ function setStatus(t: string, error = false) {
 
 function reset() {
   session = null;
+  closeFiles();
+  player.stop();
+  $<HTMLInputElement>('sound').checked = false;
   $<HTMLInputElement>('viewonly').checked = false;
   $<HTMLInputElement>('block').checked = false;
   $('lat').textContent = '';
@@ -44,6 +51,7 @@ form.addEventListener('submit', (e) => {
   const ep = { rendezvous: field('rs').value.trim(), relay: field('relay').value.trim(), key: field('key').value.trim() };
   localStorage.setItem('bitnet-web', JSON.stringify({ rs: ep.rendezvous, relay: ep.relay, key: ep.key }));
   form.hidden = true;
+  target = { ep, id };
   session = new Session(ep, id, myName, {
     status: (t) => setStatus(t),
     error: (t) => { setStatus(t, true); if (!canvas.hidden || !pwForm.hidden) return; reset(); setStatus(t, true); },
@@ -76,6 +84,8 @@ form.addEventListener('submit', (e) => {
       if (status.textContent) setStatus('');
     },
     clipboard: (t) => copyLocal(t),
+    audioFormat: (f) => player.format(f),
+    audio: (d) => player.push(d),
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => { reset(); setStatus('Conexión terminada: ' + r, true); },
@@ -94,6 +104,12 @@ $('cad').addEventListener('click', () => { session?.ctrlAltDel(); canvas.focus()
 $('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
 $<HTMLSelectElement>('monitor').addEventListener('change', (e) => { session?.switchDisplay(Number((e.target as HTMLSelectElement).value)); canvas.focus(); });
 $<HTMLSelectElement>('quality').addEventListener('change', (e) => { session?.setQuality((e.target as HTMLSelectElement).value as 'Best'); canvas.focus(); });
+$<HTMLInputElement>('sound').addEventListener('change', (e) => {
+  const on = (e.target as HTMLInputElement).checked;
+  if (on) player.unlock(); else player.stop();
+  session?.setAudio(on);
+  canvas.focus();
+});
 $<HTMLInputElement>('block').addEventListener('change', (e) => { session?.blockInput((e.target as HTMLInputElement).checked); canvas.focus(); });
 const viewOnly = () => $<HTMLInputElement>('viewonly').checked;
 const COMBOS: Record<string, () => void> = {
@@ -196,6 +212,115 @@ function toast(t: string) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
 }
+
+// ───── archivos ─────
+const dlg = $<HTMLDialogElement>('files');
+const fstatus = $('fstatus');
+let fsess: Session | null = null;
+let fm: FileManager | null = null;
+const transfers = new Map<number, HTMLLIElement>();
+const DIRS = ['Dir', 'DirDrive', 'DirLink'];
+const fmtSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
+const fmtDate = (s: number) => s ? new Date(s * 1000).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '';
+
+function openFiles() {
+  dlg.showModal();
+  if (fsess || !target || !session) return;
+  fstatus.textContent = 'Abriendo los archivos del equipo…';
+  const s = new Session(target.ep, target.id, myName, {
+    status: (t) => { fstatus.textContent = t; },
+    error: (t) => { fstatus.textContent = t; },
+    needPassword: () => { fstatus.textContent = 'El equipo pidió otra vez la contraseña. Cierre «Archivos», vuelva a conectar y reintente.'; closeFiles(true); },
+    connected: () => {}, frame: (f) => f.close(), clipboard: () => {}, display: () => {}, delay: () => {},
+    closed: (r) => { fstatus.textContent = 'Conexión de archivos terminada: ' + r; fsess = null; fm = null; },
+    ready: () => { fstatus.textContent = ''; },
+    file: (m) => fm?.onMessage(m),
+  }, 'files', session.credential);
+  fsess = s;
+  fm = new FileManager(s, {
+    dir: (path, entries) => showDir(path, entries),
+    transfer: (t) => showTransfer(t),
+    error: (t) => { fstatus.textContent = t; },
+  });
+  void s.start();
+}
+
+function closeFiles(keepDialog = false) {
+  fsess?.stop(); fsess = null; fm = null;
+  if (!keepDialog && dlg.open) dlg.close();
+}
+
+function showDir(path: string, entries: Entry[]) {
+  $<HTMLInputElement>('fpath').value = path;
+  fstatus.textContent = entries.length ? '' : 'Carpeta vacía.';
+  const rows = $('frows');
+  const sorted = [...entries].sort((a, b) => Number(DIRS.includes(b.type)) - Number(DIRS.includes(a.type)) || a.name.localeCompare(b.name, 'es'));
+  rows.replaceChildren(...sorted.map((e) => {
+    const tr = document.createElement('tr');
+    const isDir = DIRS.includes(e.type);
+    const full = fm!.join(path, e.name);
+    const name = document.createElement('td');
+    if (isDir) {
+      const b = document.createElement('button');
+      b.className = 'open'; b.type = 'button';
+      b.textContent = (e.type === 'DirDrive' ? '💽 ' : '📁 ') + e.name;
+      b.addEventListener('click', () => fm?.list(full));
+      name.append(b);
+    } else name.textContent = '📄 ' + e.name;
+    const size = document.createElement('td'); size.textContent = isDir ? '' : fmtSize(e.size);
+    const mod = document.createElement('td'); mod.textContent = fmtDate(e.modified);
+    const act = document.createElement('td');
+    if (e.type !== 'DirDrive') {
+      const d = document.createElement('button');
+      d.type = 'button';
+      d.textContent = isDir ? 'Descargar .zip' : 'Descargar';
+      d.setAttribute('aria-label', `Descargar ${e.name}`);
+      d.addEventListener('click', () => fm?.download(full, e.name));
+      act.append(d);
+    }
+    tr.append(name, size, mod, act);
+    return tr;
+  }));
+}
+
+function showTransfer(t: Transfer) {
+  let li = transfers.get(t.id);
+  if (!li) {
+    li = document.createElement('li');
+    li.innerHTML = '<span></span><progress max="1" value="0"></progress><button type="button">Cancelar</button>';
+    li.querySelector('button')!.addEventListener('click', () => fm?.cancel(t.id));
+    transfers.set(t.id, li);
+    $('ftransfers').prepend(li);
+  }
+  const label = li.querySelector('span')!;
+  const bar = li.querySelector('progress')!;
+  const btn = li.querySelector('button')!;
+  const pct = t.total ? Math.min(1, t.done / t.total) : 0;
+  const dir = t.up ? '↑' : '↓';
+  const states = { run: `${Math.round(pct * 100)} %`, ok: 'listo', error: t.error ?? 'error', cancel: 'cancelado' };
+  label.textContent = `${dir} ${t.label} · ${states[t.state]}`;
+  label.className = t.state === 'error' ? 'err' : '';
+  bar.value = t.state === 'ok' ? 1 : pct;
+  btn.hidden = t.state !== 'run';
+}
+
+$('filesbtn').addEventListener('click', openFiles);
+$('fclose').addEventListener('click', () => { dlg.close(); canvas.focus(); });
+$('fup').addEventListener('click', () => { if (fm) fm.list(fm.parent(fm.path)); });
+$('fgo').addEventListener('click', () => { const p = $<HTMLInputElement>('fpath').value.trim(); if (p) fm?.list(p); });
+$<HTMLInputElement>('fpath').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('fgo').click(); } });
+$<HTMLInputElement>('fpick').addEventListener('change', (e) => {
+  const inp = e.target as HTMLInputElement;
+  fm?.upload([...(inp.files ?? [])]);
+  inp.value = '';
+});
+dlg.addEventListener('dragover', (e) => { e.preventDefault(); dlg.classList.add('drag'); });
+dlg.addEventListener('dragleave', () => dlg.classList.remove('drag'));
+dlg.addEventListener('drop', (e) => {
+  e.preventDefault(); dlg.classList.remove('drag');
+  const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.size > 0 || f.type);
+  if (files.length) fm?.upload(files);
+});
 
 // La sesión del navegador depende de la de la consola: si caduca o se cierra, se corta también aquí.
 if (!import.meta.env.DEV) {
