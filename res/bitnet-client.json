@@ -8,6 +8,7 @@
     "enable-check-update": "N",
     "allow-auto-update": "N",
     "hide-server-settings": "Y",
-    "hide-proxy-settings": "Y"
+    "hide-proxy-settings": "Y",
+    "hide-powered-by-me": "Y"
   }
 }

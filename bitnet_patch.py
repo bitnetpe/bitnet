@@ -156,6 +156,48 @@ else:
     if s_ip.count("'https://rustdesk.com/privacy.html'") != 2: sys.exit(f'ERROR: {IP}: enlace de privacidad inesperado. Revisar a mano.')
     wr(IP, s_ip.replace("'https://rustdesk.com/privacy.html'", f"'{BITNET_PRIVACY}'")); print(f'  cambiado: {IP}')
 
+print('1e. aviso «Instalar» de la ventana principal con los colores de Bitnet (flutter)')
+# Degradado de RustDesk (fucsia a coral) → azul noche a verde de Bitnet; el texto blanco mantiene contraste.
+once('flutter/lib/desktop/pages/desktop_home_page.dart',
+     """                colors: [
+                  Color.fromARGB(255, 226, 66, 188),
+                  Color.fromARGB(255, 244, 114, 124),
+                ],""",
+     """                colors: [
+                  Color(0xFF06111D), // Bitnet: azul noche
+                  Color(0xFF1F7A4A), // Bitnet: verde
+                ],""",
+     'Color(0xFF1F7A4A), // Bitnet')
+
+print('1f. reconexión automática tras iniciar sesión en Windows (src/client.rs)')
+# Conectado a la pantalla de inicio de sesión (sin usuario), al entrar con la contraseña de Windows el
+# servicio reinicia el proceso que comparte la pantalla y la conexión directa se corta (10054).
+# RustDesk lo trata como un problema de cortafuegos y muestra «Conectar a través de relay» sin reintentar.
+# Si la sesión ya funcionaba y el equipo estaba sin usuario, se reintenta solo (1, 2, 4, 8, 16 s).
+once('src/client.rs',
+     """        let (is_restarting, direct, received) = {
+            let lc = lch.read().unwrap();
+            (lc.is_restarting_remote_device(), lc.direct, lc.received)
+        };""",
+     """        let (is_restarting, direct, received, peer_logged_out) = {
+            let lc = lch.read().unwrap();
+            let peer_logged_out = lc.peer_info.as_ref().map(|p| p.username.is_empty()).unwrap_or(false);
+            (lc.is_restarting_remote_device(), lc.direct, lc.received, peer_logged_out)
+        };""",
+     'peer_logged_out')
+once('src/client.rs',
+     """        if direct == Some(true)
+            && ((cfg!(windows) && (errno == 10054 || err.contains("10054")))""",
+     """        // Bitnet: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
+        if direct == Some(true) && received && peer_logged_out {
+            log::info!("Bitnet: el equipo estaba sin usuario; se reintenta la conexión");
+            self.msgbox("error", title, &text, "");
+            return;
+        }
+        if direct == Some(true)
+            && ((cfg!(windows) && (errno == 10054 || err.contains("10054")))""",
+     'Bitnet: tras iniciar sesión')
+
 print('2. plantilla de configuración y generador')
 template = {
     'app-name': APP_NAME,
@@ -163,6 +205,7 @@ template = {
         'custom-rendezvous-server': '', 'relay-server': '', 'api-server': '', 'key': '',
         'enable-check-update': 'N', 'allow-auto-update': 'N',   # actualiza Bitnet, no el programa solo
         'hide-server-settings': 'Y', 'hide-proxy-settings': 'Y',  # el servidor no se cambia desde el programa
+        'hide-powered-by-me': 'Y',  # sin el enlace «Con tecnología de RustDesk» (los avisos legales siguen en Acerca de)
     },
 }
 wr('res/bitnet-client.json', json.dumps(template, indent=2, ensure_ascii=False) + '\n')

@@ -4996,9 +4996,10 @@ pub trait Interface: Send + Clone + 'static + Sized {
         let title = "Connection Error";
         let text = err.to_string();
         let lch = self.get_lch();
-        let (is_restarting, direct, received) = {
+        let (is_restarting, direct, received, peer_logged_out) = {
             let lc = lch.read().unwrap();
-            (lc.is_restarting_remote_device(), lc.direct, lc.received)
+            let peer_logged_out = lc.peer_info.as_ref().map(|p| p.username.is_empty()).unwrap_or(false);
+            (lc.is_restarting_remote_device(), lc.direct, lc.received, peer_logged_out)
         };
         if is_restarting {
             log::info!("Restart remote device, suppress connection error: {err}");
@@ -5013,6 +5014,12 @@ pub trait Interface: Send + Clone + 'static + Sized {
         // force relay
         let errno = errno::errno().0;
         log::error!("Connection closed: {err}({errno})");
+        // Bitnet: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
+        if direct == Some(true) && received && peer_logged_out {
+            log::info!("Bitnet: el equipo estaba sin usuario; se reintenta la conexión");
+            self.msgbox("error", title, &text, "");
+            return;
+        }
         if direct == Some(true)
             && ((cfg!(windows) && (errno == 10054 || err.contains("10054")))
                 || (!cfg!(windows) && (errno == 104 || err.contains("104")))
