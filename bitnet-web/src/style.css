@@ -68,10 +68,14 @@ main { position: relative; }
 #chatform { display: flex; gap: .4rem; padding: .6rem; border: 0; border-top: 1px solid var(--line); border-radius: 0; width: auto; background: transparent; }
 #chatform input { flex: 1; }
 #kbdin { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; }
-dialog#restartdlg { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(420px, 92vw); }
-dialog#restartdlg::backdrop { background: rgba(0,0,0,.55); }
-dialog#restartdlg h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+dialog#typedlg, dialog#restartdlg { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; width: min(420px, 92vw); }
+dialog#typedlg::backdrop, dialog#restartdlg::backdrop { background: rgba(0,0,0,.55); }
+dialog#typedlg h2, dialog#restartdlg h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
 dialog .row { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 button.danger-solid { background: #c62828; color: #fff; }
 canvas { touch-action: none; }
+
+dialog#typedlg label { display: block; margin: .5rem 0; }
+dialog#typedlg input#typetext { width: 100%; box-sizing: border-box; }
+dialog#typedlg label.check { display: flex; align-items: center; gap: .4rem; }

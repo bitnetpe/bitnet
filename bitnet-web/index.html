@@ -37,6 +37,7 @@
       <label title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión"><input type="checkbox" id="block"> Bloquear usuario</label>
       <label title="Al desconectarse, la sesión de Windows del equipo queda bloqueada"><input type="checkbox" id="lockend"> Bloquear al salir</label>
       <button id="cad" type="button">Ctrl+Alt+Supr</button>
+      <button id="typebtn" type="button" title="Teclea un texto en el equipo remoto, también en la pantalla de inicio de sesión de Windows">Escribir texto</button>
       <button id="restart" type="button">Reiniciar equipo</button>
       <button id="refresh" type="button">Refrescar imagen</button>
       <button id="full" type="button">Pantalla completa</button>
@@ -74,6 +75,16 @@
     <h2 id="rh">¿Reiniciar el equipo remoto?</h2>
     <p>Se cerrarán los programas abiertos del usuario sin guardar. La conexión se recupera sola cuando el equipo vuelva (hasta 10 minutos).</p>
     <div class="row"><button type="button" id="rcancel" class="ghost">Cancelar</button><button type="button" id="rok" class="danger-solid">Reiniciar</button></div>
+  </dialog>
+  <dialog id="typedlg" aria-labelledby="th">
+    <form id="typeform" method="dialog">
+      <h2 id="th">Escribir texto en el equipo</h2>
+      <p class="small">Pegue o escriba aquí, por ejemplo, la contraseña de Windows. Se teclea en el equipo letra por letra, donde esté el cursor. No se guarda.</p>
+      <label>Texto <input id="typetext" type="password" autocomplete="off" maxlength="512"></label>
+      <label class="check"><input type="checkbox" id="typeshow"> Mostrar</label>
+      <label class="check"><input type="checkbox" id="typeenter" checked> Pulsar Intro al final</label>
+      <div class="row"><button type="button" id="tcancel" class="ghost">Cancelar</button><button type="submit" id="tok">Escribir</button></div>
+    </form>
   </dialog>
  <dialog id="files" aria-labelledby="fh">
     <div class="fhead">

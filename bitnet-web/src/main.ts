@@ -187,6 +187,25 @@ $<HTMLFormElement>('chatform').addEventListener('submit', (e) => {
   inp.value = '';
 });
 $('cad').addEventListener('click', () => { session?.ctrlAltDel(); canvas.focus(); });
+// ───── escribir texto (p. ej. la contraseña en la pantalla de inicio de Windows, donde el portapapeles no llega) ─────
+const tdlg = $<HTMLDialogElement>('typedlg');
+const ttext = $<HTMLInputElement>('typetext');
+function closeType() { ttext.value = ''; ttext.type = 'password'; $<HTMLInputElement>('typeshow').checked = false; tdlg.close(); canvas.focus(); }
+$('typebtn').addEventListener('click', () => { if (viewOnly()) return; tdlg.showModal(); ttext.focus(); });
+$('tcancel').addEventListener('click', closeType);
+tdlg.addEventListener('cancel', (e) => { e.preventDefault(); closeType(); });
+$<HTMLInputElement>('typeshow').addEventListener('change', (e) => { ttext.type = (e.target as HTMLInputElement).checked ? 'text' : 'password'; });
+$('typeform').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const chars = [...ttext.value.replace(/\r?\n/g, '')];
+  const enter = $<HTMLInputElement>('typeenter').checked;
+  closeType();
+  const s = session;
+  if (!s || viewOnly()) return;
+  // una letra cada 15 ms: la pantalla de inicio de Windows pierde teclas si llegan todas juntas
+  for (const ch of chars) { if (session !== s) return; s.key({ seq: ch }, []); await new Promise((r) => setTimeout(r, 15)); }
+  if (enter && session === s) s.key({ control: 'Return' }, []);
+});
 $('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
 $<HTMLSelectElement>('monitor').addEventListener('change', (e) => { session?.switchDisplay(Number((e.target as HTMLSelectElement).value)); canvas.focus(); });
 $<HTMLSelectElement>('quality').addEventListener('change', (e) => { session?.setQuality((e.target as HTMLSelectElement).value as 'Best'); canvas.focus(); });
