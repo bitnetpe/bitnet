@@ -67,6 +67,7 @@ form.addEventListener('submit', (e) => {
       f.close();
       if (status.textContent) setStatus('');
     },
+    clipboard: (t) => copyLocal(t),
     closed: (r) => { reset(); setStatus('Conexión terminada: ' + r, true); },
   });
   void session.start();
@@ -119,6 +120,11 @@ const SPECIAL: Record<string, string> = {
 canvas.addEventListener('keydown', (e) => {
   if (!session) return;
   if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') {
+    // sin preventDefault: el navegador lanza «paste» con el texto; si no llega, se lee el portapapeles
+    pendingPaste = setTimeout(() => { navigator.clipboard.readText().then(pasteRemote, () => pasteRemote(undefined)); }, 400);
+    return;
+  }
   e.preventDefault();
   const m = mods(e).filter((x) => !(x === 'Shift' && e.key.length === 1 && !e.ctrlKey && !e.altKey));
   if (SPECIAL[e.key]) session.key({ control: SPECIAL[e.key] }, m);
@@ -126,10 +132,40 @@ canvas.addEventListener('keydown', (e) => {
   else if (e.key.length === 1 && (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState('AltGraph')) session.key({ chr: e.key.toLowerCase() }, m);
   else if (e.key.length === 1) session.key({ seq: e.key }, []);
 });
+// ───── portapapeles ─────
+// Ctrl+V: primero el texto de este PC pasa al portapapeles remoto y después se pulsa Ctrl+V allí.
+let pendingPaste: ReturnType<typeof setTimeout> | null = null;
+function pasteRemote(text: string | undefined) {
+  if (pendingPaste) { clearTimeout(pendingPaste); pendingPaste = null; }
+  if (!session) return;
+  if (text) session.setRemoteClipboard(text);
+  setTimeout(() => session?.key({ chr: 'v' }, ['Control']), text ? 60 : 0);
+}
 canvas.addEventListener('paste', (e) => {
-  const t = e.clipboardData?.getData('text');
-  if (t && session) { session.key({ seq: t }, []); e.preventDefault(); }
+  e.preventDefault();
+  pasteRemote(e.clipboardData?.getData('text/plain'));
 });
+// Lo copiado en el equipo remoto pasa al portapapeles de este PC.
+let lastRemote = '';
+function copyLocal(text: string) {
+  if (!text || text === lastRemote) return;
+  lastRemote = text;
+  navigator.clipboard.writeText(text).then(
+    () => toast('Texto copiado del equipo remoto.'),
+    () => toast('El equipo remoto copió texto, pero el navegador no dejó pasarlo al portapapeles.'),
+  );
+}
+const toastEl = document.createElement('div');
+toastEl.className = 'toast';
+toastEl.setAttribute('role', 'status');
+document.body.append(toastEl);
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(t: string) {
+  toastEl.textContent = t;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
 
 // Abierto desde la consola con ID y clave: conectar sin más pasos.
 if (q.get('id') && field('key').value) form.requestSubmit();

@@ -2,6 +2,7 @@
 // → vídeo (WebCodecs) y entrada (ratón y teclado). El navegador no puede abrir conexiones directas,
 // así que siempre va por el relay (hbbr), con WebSocket.
 import sodium from 'libsodium-wrappers';
+import { decompress as zstd } from 'fzstd';
 import { Channel } from './channel';
 import { decode, IdPk, Msg } from './proto';
 
@@ -20,6 +21,8 @@ export interface SessionEvents {
   needPassword(wrong: boolean): void;
   connected(info: { hostname: string; username: string; platform: string; width: number; height: number }): void;
   frame(f: VideoFrame): void;
+  /** texto copiado en el equipo remoto */
+  clipboard(text: string): void;
   closed(reason: string): void;
 }
 
@@ -158,6 +161,8 @@ export class Session {
       }
       else if (m.video_frame) this.onVideo(m.video_frame);
       else if (m.test_delay) { if (!m.test_delay.from_client) ch.send({ test_delay: m.test_delay }); }
+      else if (m.clipboard) this.onClipboard([m.clipboard]);
+      else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);
       else if (m.misc) {
         if (m.misc.close_reason) { this.ev.error(m.misc.close_reason); this.stop(); return; }
         if (m.misc.switch_display) this.setDisplay(m.misc.switch_display);
@@ -204,6 +209,22 @@ export class Session {
     }
     this.ch?.send({ misc: { video_received: true } });
     if (this.waitingKey) this.ch?.send({ misc: { refresh_video: true } });
+  }
+
+  // ───── portapapeles (solo texto) ─────
+  private onClipboard(list: Msg[]) {
+    const c = list.find((x) => (x.format ?? 'Text') === 'Text' && x.content?.length);
+    if (!c) return;
+    try {
+      const bytes: Uint8Array = c.compress ? zstd(c.content) : c.content;
+      this.ev.clipboard(new TextDecoder().decode(bytes));
+    } catch (e) { console.error('portapapeles', e); }
+  }
+
+  /** Copia el texto al portapapeles del equipo remoto (el equipo lo pega con Ctrl+V). */
+  setRemoteClipboard(text: string) {
+    if (!text) return;
+    this.ch?.send({ multi_clipboards: { clipboards: [{ compress: false, content: new TextEncoder().encode(text), format: 'Text' }] } });
   }
 
   // ───── entrada ─────

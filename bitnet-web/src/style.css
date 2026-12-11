@@ -20,3 +20,5 @@ details label { margin-top: .5rem; }
 #status { color: var(--muted); min-height: 1.4em; margin: .5rem 0; }
 #status.error { color: #ffb4b0; }
 canvas { max-width: 100%; max-height: 100%; min-height: 0; flex: 1 1 auto; object-fit: contain; background: #000; cursor: default; }
+.toast { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); background: var(--surface); color: var(--text); border: 1px solid var(--accent); border-radius: 8px; padding: .5rem .9rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.show { opacity: 1; }
