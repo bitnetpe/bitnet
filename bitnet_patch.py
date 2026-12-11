@@ -293,7 +293,7 @@ for p in st:
         shell: bash
         run: |
           command -v unzip || choco install unzip -y --no-progress
-          unzip -v | head -1
+          unzip -v > /dev/null && echo "unzip disponible"
 ''')
     if n == 'Build rustdesk':
         out.append('''      - name: Bitnet - configuración interna (servidor desde los secretos)
