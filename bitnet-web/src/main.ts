@@ -1,0 +1,135 @@
+import { Session } from './session';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const form = $<HTMLFormElement>('connect');
+const pwForm = $<HTMLFormElement>('pw');
+const status = $<HTMLParagraphElement>('status');
+const canvas = $<HTMLCanvasElement>('screen');
+const ctx = canvas.getContext('2d')!;
+const tools = $<HTMLElement>('tools');
+
+// Parámetros: ?id=…&rs=…&relay=…&key=…&name=… (los pone la consola); si faltan, los últimos usados.
+const q = new URLSearchParams(location.search);
+const saved = JSON.parse(localStorage.getItem('bitnet-web') || '{}');
+const field = (id: string) => $<HTMLInputElement>(id);
+field('rid').value = q.get('id') ?? '';
+field('rs').value = q.get('rs') ?? import.meta.env.VITE_DEV_RS ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/id`;
+field('relay').value = q.get('relay') ?? import.meta.env.VITE_DEV_RELAY ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/relay`;
+field('key').value = q.get('key') ?? saved.key ?? import.meta.env.VITE_DEV_KEY ?? '';
+const myName = q.get('name') || 'Técnico Bitnet (web)';
+
+let session: Session | null = null;
+
+function setStatus(t: string, error = false) {
+  status.textContent = t;
+  status.classList.toggle('error', error);
+}
+
+function reset() {
+  session = null;
+  canvas.hidden = true;
+  tools.hidden = true;
+  pwForm.hidden = true;
+  form.hidden = false;
+  $('peer').textContent = '';
+  if (document.fullscreenElement) void document.exitFullscreen();
+}
+
+form.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = field('rid').value.replace(/\s+/g, '');
+  const ep = { rendezvous: field('rs').value.trim(), relay: field('relay').value.trim(), key: field('key').value.trim() };
+  localStorage.setItem('bitnet-web', JSON.stringify({ rs: ep.rendezvous, relay: ep.relay, key: ep.key }));
+  form.hidden = true;
+  session = new Session(ep, id, myName, {
+    status: (t) => setStatus(t),
+    error: (t) => { setStatus(t, true); if (!canvas.hidden || !pwForm.hidden) return; reset(); setStatus(t, true); },
+    needPassword: (wrong) => {
+      pwForm.hidden = false;
+      $('pwmsg').textContent = wrong ? 'Contraseña incorrecta. Inténtelo de nuevo.' : `Escriba la contraseña del equipo ${id}.`;
+      field('pwd').value = '';
+      field('pwd').focus();
+      setStatus('');
+    },
+    connected: (i) => {
+      pwForm.hidden = true;
+      canvas.hidden = false;
+      tools.hidden = false;
+      canvas.width = i.width; canvas.height = i.height;
+      $('peer').textContent = `· ${i.hostname}${i.username ? ' (' + i.username + ')' : ' (sin usuario)'}`;
+      canvas.focus();
+    },
+    frame: (f) => {
+      if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {
+        canvas.width = f.displayWidth; canvas.height = f.displayHeight;
+      }
+      ctx.drawImage(f, 0, 0);
+      f.close();
+      if (status.textContent) setStatus('');
+    },
+    closed: (r) => { reset(); setStatus('Conexión terminada: ' + r, true); },
+  });
+  void session.start();
+});
+
+pwForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  pwForm.hidden = true;
+  session?.login(field('pwd').value);
+});
+
+$('hangup').addEventListener('click', () => { session?.stop(); reset(); setStatus('Desconectado.'); });
+$('cad').addEventListener('click', () => { session?.ctrlAltDel(); canvas.focus(); });
+$('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
+$('full').addEventListener('click', () => { void document.documentElement.requestFullscreen(); canvas.focus(); });
+
+// ───── ratón ─────
+function rel(e: MouseEvent): [number, number] {
+  // el lienzo se dibuja con object-fit: contain; descontar las franjas
+  const r = canvas.getBoundingClientRect();
+  const s = Math.min(r.width / canvas.width, r.height / canvas.height);
+  const w = canvas.width * s, h = canvas.height * s;
+  const x = (e.clientX - r.left - (r.width - w) / 2) / w;
+  const y = (e.clientY - r.top - (r.height - h) / 2) / h;
+  return [Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y))];
+}
+const BTN = [1, 4, 2]; // botón del navegador → botón de RustDesk (izq., central, der.)
+const mods = (e: MouseEvent | KeyboardEvent) =>
+  [e.ctrlKey && 'Control', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Meta'].filter(Boolean) as string[];
+let lastMove = 0;
+canvas.addEventListener('mousemove', (e) => {
+  const now = performance.now();
+  if (now - lastMove < 12) return;
+  lastMove = now;
+  session?.mouse(0, 0, ...rel(e));
+});
+canvas.addEventListener('mousedown', (e) => { canvas.focus(); session?.mouse(1, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
+canvas.addEventListener('mouseup', (e) => { session?.mouse(2, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => { session?.wheel(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
+
+// ───── teclado ─────
+const SPECIAL: Record<string, string> = {
+  Enter: 'Return', Backspace: 'Backspace', Tab: 'Tab', Escape: 'Escape', Delete: 'Delete', Insert: 'Insert',
+  Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+  ArrowLeft: 'LeftArrow', ArrowRight: 'RightArrow', ArrowUp: 'UpArrow', ArrowDown: 'DownArrow',
+  F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4', F5: 'F5', F6: 'F6', F7: 'F7', F8: 'F8', F9: 'F9', F10: 'F10', F11: 'F11', F12: 'F12',
+  CapsLock: 'CapsLock', ContextMenu: 'Apps', PrintScreen: 'Snapshot', Pause: 'Pause',
+};
+canvas.addEventListener('keydown', (e) => {
+  if (!session) return;
+  if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
+  e.preventDefault();
+  const m = mods(e).filter((x) => !(x === 'Shift' && e.key.length === 1 && !e.ctrlKey && !e.altKey));
+  if (SPECIAL[e.key]) session.key({ control: SPECIAL[e.key] }, m);
+  else if (e.key === ' ' && !e.ctrlKey && !e.altKey) session.key({ control: 'Space' }, m);
+  else if (e.key.length === 1 && (e.ctrlKey || e.altKey || e.metaKey) && !e.getModifierState('AltGraph')) session.key({ chr: e.key.toLowerCase() }, m);
+  else if (e.key.length === 1) session.key({ seq: e.key }, []);
+});
+canvas.addEventListener('paste', (e) => {
+  const t = e.clipboardData?.getData('text');
+  if (t && session) { session.key({ seq: t }, []); e.preventDefault(); }
+});
+
+// Abierto desde la consola con ID y clave: conectar sin más pasos.
+if (q.get('id') && field('key').value) form.requestSubmit();

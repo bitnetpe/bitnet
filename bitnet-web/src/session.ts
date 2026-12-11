@@ -1,0 +1,238 @@
+// Sesión de control remoto desde el navegador: servidor de IDs → relay → canal cifrado → inicio de sesión
+// → vídeo (WebCodecs) y entrada (ratón y teclado). El navegador no puede abrir conexiones directas,
+// así que siempre va por el relay (hbbr), con WebSocket.
+import sodium from 'libsodium-wrappers';
+import { Channel } from './channel';
+import { decode, IdPk, Msg } from './proto';
+
+export interface Endpoints {
+  /** ws(s):// del servidor de IDs (hbbs, puerto 21118 o su ruta en el proxy) */
+  rendezvous: string;
+  /** ws(s):// del relay (hbbr, puerto 21119 o su ruta en el proxy) */
+  relay: string;
+  /** clave pública de hbbs en base64 */
+  key: string;
+}
+
+export interface SessionEvents {
+  status(text: string): void;
+  error(text: string): void;
+  needPassword(wrong: boolean): void;
+  connected(info: { hostname: string; username: string; platform: string; width: number; height: number }): void;
+  frame(f: VideoFrame): void;
+  closed(reason: string): void;
+}
+
+const VERSION = '1.5.5';
+
+async function sha256(...parts: (string | Uint8Array)[]): Promise<Uint8Array> {
+  const chunks = parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : p));
+  const all = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) { all.set(c, o); o += c.length; }
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', all));
+}
+
+export class Session {
+  private ch: Channel | null = null;
+  private hash: Msg | null = null;
+  private decoder: VideoDecoder | null = null;
+  private codec = '';
+  private waitingKey = true;
+  private display = { x: 0, y: 0, width: 0, height: 0 };
+  private platform = '';
+  private stopped = false;
+
+  constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents) {}
+
+  async start() {
+    try {
+      await sodium.ready;
+      await this.run();
+    } catch (e) {
+      if (!this.stopped) this.ev.error(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    this.ch?.close();
+    this.decoder?.close();
+  }
+
+  private async run() {
+    this.ev.status('Buscando el equipo…');
+    const rs = await Channel.open(this.ep.rendezvous);
+    rs.sendRendezvous({
+      punch_hole_request: {
+        id: this.id, licence_key: this.ep.key, conn_type: 'DEFAULT_CONN', nat_type: 'SYMMETRIC',
+        version: VERSION, force_relay: true,
+      },
+    });
+    let rr: Msg | undefined;
+    for (;;) {
+      const m = await rs.nextRendezvous(20000);
+      if (m.punch_hole_response) {
+        const p = m.punch_hole_response;
+        rs.close();
+        if (p.other_failure) throw new Error(p.other_failure);
+        const why: Record<string, string> = {
+          ID_NOT_EXIST: 'Ese ID no existe en el servidor de Bitnet.',
+          OFFLINE: 'El equipo está apagado o sin conexión.',
+          LICENSE_MISMATCH: 'La clave del servidor no coincide.',
+          LICENSE_OVERUSE: 'El servidor rechazó la conexión.',
+        };
+        throw new Error(why[p.failure ?? 'ID_NOT_EXIST'] ?? 'El servidor rechazó la conexión.');
+      }
+      if (m.relay_response) { rr = m.relay_response; break; }
+    }
+    rs.close();
+    if (rr!.refuse_reason) throw new Error(rr!.refuse_reason);
+    if (!rr!.version) throw new Error('La versión del programa remoto no admite conexiones web.');
+
+    this.ev.status('Conectando por el relay…');
+    const ch = await Channel.open(this.ep.relay);
+    this.ch = ch;
+    ch.onClose = (r) => { if (!this.stopped) { this.stopped = true; this.ev.closed(r); } };
+    ch.sendRendezvous({ request_relay: { licence_key: this.ep.key, uuid: rr!.uuid, id: this.id } });
+    await this.secure(rr!.pk);
+    this.ev.status('Esperando al equipo remoto…');
+    await this.loop();
+  }
+
+  /** Comprueba la identidad del equipo (firmada por el servidor y por el propio equipo) y acuerda la clave. */
+  private async secure(signedPk: Uint8Array | undefined) {
+    const ch = this.ch!;
+    let peerSignPk: Uint8Array | null = null;
+    if (signedPk?.length) {
+      try {
+        const idpk = decode(IdPk, sodium.crypto_sign_open(signedPk, sodium.from_base64(this.ep.key, sodium.base64_variants.ORIGINAL)));
+        if (idpk.id === this.id && idpk.pk?.length === 32) peerSignPk = idpk.pk;
+      } catch { /* firma no válida */ }
+    }
+    if (!peerSignPk) throw new Error('No se pudo comprobar la identidad del equipo (clave del servidor incorrecta).');
+    const m = await ch.next();
+    if (!m.signed_id) throw new Error('Respuesta inesperada del equipo al cifrar la conexión.');
+    let theirs: Msg;
+    try {
+      theirs = decode(IdPk, sodium.crypto_sign_open(m.signed_id.id, peerSignPk));
+    } catch { throw new Error('La firma del equipo no coincide: conexión rechazada.'); }
+    if (theirs.id !== this.id || theirs.pk?.length !== 32) throw new Error('Identidad del equipo no válida.');
+    const mine = sodium.crypto_box_keypair();
+    const key = sodium.crypto_secretbox_keygen();
+    const sealed = sodium.crypto_box_easy(key, new Uint8Array(24), theirs.pk, mine.privateKey);
+    // kx_version 0: clave única para los dos sentidos (el equipo lo acepta; la versión 1 divide la clave).
+    ch.send({ public_key: { asymmetric_value: mine.publicKey, symmetric_value: sealed } });
+    ch.setKey(key);
+  }
+
+  login(password: string) {
+    void this.sendLogin(password);
+  }
+
+  private async sendLogin(password: string) {
+    if (!this.hash) return;
+    const p1 = await sha256(password, this.hash.salt ?? '');
+    const p2 = await sha256(p1, this.hash.challenge ?? '');
+    this.ev.status('Iniciando sesión…');
+    this.ch?.send({
+      login_request: {
+        username: this.id, password: p2, my_id: 'web', my_name: this.myName,
+        option: { supported_decoding: { ability_vp9: 1, ability_h264: 1, prefer: 'VP9' } },
+        video_ack_required: true, version: VERSION, my_platform: 'Web',
+      },
+    });
+  }
+
+  private async loop() {
+    const ch = this.ch!;
+    for (;;) {
+      const m = await ch.next(0);
+      if (m.hash) { this.hash = m.hash; this.ev.needPassword(false); }
+      else if (m.login_response) {
+        const r = m.login_response;
+        if (r.error) {
+          if (/wrong password/i.test(r.error)) this.ev.needPassword(true);
+          else this.ev.error(r.error);
+        } else if (r.peer_info) this.onPeerInfo(r.peer_info);
+      }
+      else if (m.video_frame) this.onVideo(m.video_frame);
+      else if (m.test_delay) { if (!m.test_delay.from_client) ch.send({ test_delay: m.test_delay }); }
+      else if (m.misc) {
+        if (m.misc.close_reason) { this.ev.error(m.misc.close_reason); this.stop(); return; }
+        if (m.misc.switch_display) this.setDisplay(m.misc.switch_display);
+      }
+      else if (m.message_box) this.ev.error([m.message_box.title, m.message_box.text].filter(Boolean).join(': '));
+    }
+  }
+
+  private onPeerInfo(pi: Msg) {
+    this.platform = pi.platform ?? '';
+    const d = (pi.displays ?? [])[pi.current_display ?? 0] ?? (pi.displays ?? [])[0];
+    if (!d) { this.ev.error('El equipo remoto no tiene pantallas.'); return; }
+    this.setDisplay(d);
+    this.ev.connected({ hostname: pi.hostname ?? '', username: pi.username ?? '', platform: this.platform, width: this.display.width, height: this.display.height });
+    this.ev.status('Conectado. Esperando imagen…');
+  }
+
+  private setDisplay(d: Msg) {
+    this.display = { x: d.x ?? 0, y: d.y ?? 0, width: d.width ?? 0, height: d.height ?? 0 };
+    this.waitingKey = true;
+  }
+
+  private onVideo(vf: Msg) {
+    const kinds: [string, string][] = [['vp9s', 'vp09.00.10.08'], ['h264s', 'avc1.42E01F'], ['av1s', 'av01.0.05M.08'], ['vp8s', 'vp8']];
+    const k = kinds.find(([f]) => vf[f]);
+    if (!k) return;
+    const [field, codec] = k;
+    if (!this.decoder || this.decoder.state === 'closed' || this.codec !== codec) {
+      this.decoder?.close();
+      this.decoder = new VideoDecoder({
+        output: (frame) => this.ev.frame(frame),
+        error: (e) => { console.error('decoder', e); this.waitingKey = true; this.decoder = null; },
+      });
+      this.decoder.configure({ codec, optimizeForLatency: true });
+      this.codec = codec;
+      this.waitingKey = true;
+    }
+    for (const f of vf[field].frames ?? []) {
+      if (this.waitingKey && !f.key) continue;
+      this.waitingKey = false;
+      try {
+        this.decoder.decode(new EncodedVideoChunk({ type: f.key ? 'key' : 'delta', timestamp: (f.pts ?? 0) * 1000, data: f.data }));
+      } catch (e) { console.error(e); this.waitingKey = true; }
+    }
+    this.ch?.send({ misc: { video_received: true } });
+    if (this.waitingKey) this.ch?.send({ misc: { refresh_video: true } });
+  }
+
+  // ───── entrada ─────
+  /** x, y relativos a la imagen (0..1). type: 0 mover, 1 pulsar, 2 soltar; button: 1 izq., 2 der., 4 central */
+  mouse(type: number, button: number, rx: number, ry: number, mods: string[] = []) {
+    const x = Math.round(this.display.x + rx * this.display.width);
+    const y = Math.round(this.display.y + ry * this.display.height);
+    this.ch?.send({ mouse_event: { mask: type | (button << 3), x, y, modifiers: mods } });
+  }
+
+  wheel(dy: number, dx = 0) {
+    this.ch?.send({ mouse_event: { mask: 3, x: dx, y: dy } });
+  }
+
+  /** Tecla especial (ControlKey) o carácter, como pulsación completa o como bajar/subir. */
+  key(k: { control?: string; chr?: string; seq?: string }, mods: string[], phase: 'press' | 'down' | 'up' = 'press') {
+    const e: Msg = { modifiers: mods, mode: 'Legacy' };
+    if (phase === 'press') e.press = true; else e.down = phase === 'down';
+    if (k.control) e.control_key = k.control;
+    else if (k.seq) e.seq = k.seq;
+    else if (k.chr) e.chr = k.chr.codePointAt(0);
+    this.ch?.send({ key_event: e });
+  }
+
+  ctrlAltDel() {
+    if (this.platform === 'Windows') this.ch?.send({ key_event: { down: true, control_key: 'CtrlAltDel' } });
+    else this.key({ control: 'Delete' }, ['Control', 'Alt']);
+  }
+
+  refresh() { this.ch?.send({ misc: { refresh_video: true } }); }
+}
+
