@@ -27,6 +27,9 @@ function setStatus(t: string, error = false) {
 
 function reset() {
   session = null;
+  $<HTMLInputElement>('viewonly').checked = false;
+  $<HTMLInputElement>('block').checked = false;
+  $('lat').textContent = '';
   canvas.hidden = true;
   tools.hidden = true;
   pwForm.hidden = true;
@@ -57,6 +60,11 @@ form.addEventListener('submit', (e) => {
       tools.hidden = false;
       canvas.width = i.width; canvas.height = i.height;
       $('peer').textContent = `· ${i.hostname}${i.username ? ' (' + i.username + ')' : ' (sin usuario)'}`;
+      const mon = $<HTMLSelectElement>('monitor');
+      mon.replaceChildren(...i.displays.map((d, n) => new Option(`${n + 1}${d.width ? ` · ${d.width}×${d.height}` : ''}`, String(n))));
+      mon.value = String(i.current);
+      $('monwrap').hidden = i.displays.length < 2;
+      session?.setQuality($<HTMLSelectElement>('quality').value as 'Best');
       canvas.focus();
     },
     frame: (f) => {
@@ -68,6 +76,8 @@ form.addEventListener('submit', (e) => {
       if (status.textContent) setStatus('');
     },
     clipboard: (t) => copyLocal(t),
+    display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
+    delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => { reset(); setStatus('Conexión terminada: ' + r, true); },
   });
   void session.start();
@@ -82,6 +92,25 @@ pwForm.addEventListener('submit', (e) => {
 $('hangup').addEventListener('click', () => { session?.stop(); reset(); setStatus('Desconectado.'); });
 $('cad').addEventListener('click', () => { session?.ctrlAltDel(); canvas.focus(); });
 $('refresh').addEventListener('click', () => { session?.refresh(); canvas.focus(); });
+$<HTMLSelectElement>('monitor').addEventListener('change', (e) => { session?.switchDisplay(Number((e.target as HTMLSelectElement).value)); canvas.focus(); });
+$<HTMLSelectElement>('quality').addEventListener('change', (e) => { session?.setQuality((e.target as HTMLSelectElement).value as 'Best'); canvas.focus(); });
+$<HTMLInputElement>('block').addEventListener('change', (e) => { session?.blockInput((e.target as HTMLInputElement).checked); canvas.focus(); });
+const viewOnly = () => $<HTMLInputElement>('viewonly').checked;
+const COMBOS: Record<string, () => void> = {
+  win: () => session?.key({ control: 'Meta' }, []),
+  alttab: () => session?.key({ control: 'Tab' }, ['Alt']),
+  winr: () => session?.key({ chr: 'r' }, ['Meta']),
+  taskmgr: () => session?.key({ control: 'Escape' }, ['Control', 'Shift']),
+  wind: () => session?.key({ chr: 'd' }, ['Meta']),
+  winl: () => session?.key({ chr: 'l' }, ['Meta']),
+};
+$('keys').addEventListener('click', (e) => {
+  const k = (e.target as HTMLElement).closest('button')?.dataset.k;
+  if (!k || viewOnly()) return;
+  COMBOS[k]?.();
+  ($('keys') as HTMLDetailsElement).open = false;
+  canvas.focus();
+});
 $('full').addEventListener('click', () => { void document.documentElement.requestFullscreen(); canvas.focus(); });
 
 // ───── ratón ─────
@@ -102,12 +131,12 @@ canvas.addEventListener('mousemove', (e) => {
   const now = performance.now();
   if (now - lastMove < 12) return;
   lastMove = now;
-  session?.mouse(0, 0, ...rel(e));
+  if (!viewOnly()) session?.mouse(0, 0, ...rel(e));
 });
-canvas.addEventListener('mousedown', (e) => { canvas.focus(); session?.mouse(1, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
-canvas.addEventListener('mouseup', (e) => { session?.mouse(2, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
+canvas.addEventListener('mousedown', (e) => { canvas.focus(); if (!viewOnly()) session?.mouse(1, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
+canvas.addEventListener('mouseup', (e) => { if (!viewOnly()) session?.mouse(2, BTN[e.button] ?? 1, ...rel(e), mods(e)); e.preventDefault(); });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-canvas.addEventListener('wheel', (e) => { session?.wheel(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('wheel', (e) => { if (!viewOnly()) session?.wheel(e.deltaY < 0 ? 1 : -1); e.preventDefault(); }, { passive: false });
 
 // ───── teclado ─────
 const SPECIAL: Record<string, string> = {
@@ -118,7 +147,7 @@ const SPECIAL: Record<string, string> = {
   CapsLock: 'CapsLock', ContextMenu: 'Apps', PrintScreen: 'Snapshot', Pause: 'Pause',
 };
 canvas.addEventListener('keydown', (e) => {
-  if (!session) return;
+  if (!session || viewOnly()) return;
   if (['Control', 'Alt', 'Shift', 'Meta', 'AltGraph'].includes(e.key)) return;
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'v') {
     // sin preventDefault: el navegador lanza «paste» con el texto; si no llega, se lee el portapapeles
@@ -143,6 +172,7 @@ function pasteRemote(text: string | undefined) {
 }
 canvas.addEventListener('paste', (e) => {
   e.preventDefault();
+  if (viewOnly()) return;
   pasteRemote(e.clipboardData?.getData('text/plain'));
 });
 // Lo copiado en el equipo remoto pasa al portapapeles de este PC.
@@ -165,6 +195,20 @@ function toast(t: string) {
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
+
+// La sesión del navegador depende de la de la consola: si caduca o se cierra, se corta también aquí.
+if (!import.meta.env.DEV) {
+  setInterval(async () => {
+    if (!session) return;
+    try {
+      const r = await fetch('/ws-auth', { cache: 'no-store', credentials: 'same-origin' });
+      if (r.status === 401 || r.status === 403) {
+        session?.stop(); reset();
+        setStatus('Su sesión en la consola terminó. Vuelva a entrar en la consola para conectarse.', true);
+      }
+    } catch { /* sin red: el propio canal avisará si se corta */ }
+  }, 60_000);
 }
 
 // Abierto desde la consola con ID y clave: conectar sin más pasos.

@@ -19,7 +19,11 @@ export interface SessionEvents {
   status(text: string): void;
   error(text: string): void;
   needPassword(wrong: boolean): void;
-  connected(info: { hostname: string; username: string; platform: string; width: number; height: number }): void;
+  connected(info: { hostname: string; username: string; platform: string; width: number; height: number; displays: { name: string; width: number; height: number }[]; current: number }): void;
+  /** pantalla remota activa (al cambiar de monitor) */
+  display(index: number): void;
+  /** retardo de ida y vuelta medido por el equipo remoto, en ms */
+  delay(ms: number): void;
   frame(f: VideoFrame): void;
   /** texto copiado en el equipo remoto */
   clipboard(text: string): void;
@@ -44,6 +48,7 @@ export class Session {
   private waitingKey = true;
   private display = { x: 0, y: 0, width: 0, height: 0 };
   private platform = '';
+  private quality: 'Best' | 'Balanced' | 'Low' = 'Balanced';
   private stopped = false;
 
   constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents) {}
@@ -141,7 +146,7 @@ export class Session {
     this.ch?.send({
       login_request: {
         username: this.id, password: p2, my_id: 'web', my_name: this.myName,
-        option: { supported_decoding: { ability_vp9: 1, ability_h264: 1, prefer: 'VP9' } },
+        option: { supported_decoding: { ability_vp9: 1, ability_h264: 1, prefer: 'VP9' }, image_quality: this.quality },
         video_ack_required: true, version: VERSION, my_platform: 'Web',
       },
     });
@@ -160,12 +165,15 @@ export class Session {
         } else if (r.peer_info) this.onPeerInfo(r.peer_info);
       }
       else if (m.video_frame) this.onVideo(m.video_frame);
-      else if (m.test_delay) { if (!m.test_delay.from_client) ch.send({ test_delay: m.test_delay }); }
+      else if (m.test_delay) {
+        if (!m.test_delay.from_client) ch.send({ test_delay: m.test_delay });
+        if (m.test_delay.last_delay) this.ev.delay(m.test_delay.last_delay);
+      }
       else if (m.clipboard) this.onClipboard([m.clipboard]);
       else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);
       else if (m.misc) {
         if (m.misc.close_reason) { this.ev.error(m.misc.close_reason); this.stop(); return; }
-        if (m.misc.switch_display) this.setDisplay(m.misc.switch_display);
+        if (m.misc.switch_display) { this.setDisplay(m.misc.switch_display); this.ev.display(m.misc.switch_display.display ?? 0); }
       }
       else if (m.message_box) this.ev.error([m.message_box.title, m.message_box.text].filter(Boolean).join(': '));
     }
@@ -173,10 +181,15 @@ export class Session {
 
   private onPeerInfo(pi: Msg) {
     this.platform = pi.platform ?? '';
-    const d = (pi.displays ?? [])[pi.current_display ?? 0] ?? (pi.displays ?? [])[0];
+    const list: Msg[] = pi.displays ?? [];
+    const d = list[pi.current_display ?? 0] ?? list[0];
     if (!d) { this.ev.error('El equipo remoto no tiene pantallas.'); return; }
     this.setDisplay(d);
-    this.ev.connected({ hostname: pi.hostname ?? '', username: pi.username ?? '', platform: this.platform, width: this.display.width, height: this.display.height });
+    this.ev.connected({
+      hostname: pi.hostname ?? '', username: pi.username ?? '', platform: this.platform,
+      width: this.display.width, height: this.display.height,
+      displays: list.map((x) => ({ name: x.name ?? '', width: x.width ?? 0, height: x.height ?? 0 })), current: pi.current_display ?? 0,
+    });
     this.ev.status('Conectado. Esperando imagen…');
   }
 
@@ -255,5 +268,23 @@ export class Session {
   }
 
   refresh() { this.ch?.send({ misc: { refresh_video: true } }); }
+
+  // ───── opciones de la sesión ─────
+  /** Cambia a otro monitor del equipo remoto (el equipo responde con su posición y tamaño). */
+  switchDisplay(index: number) {
+    this.ch?.send({ misc: { switch_display: { display: index } } });
+    this.waitingKey = true;
+  }
+
+  /** Calidad de imagen: Best (nitidez), Balanced, Low (conexiones lentas). */
+  setQuality(q: 'Best' | 'Balanced' | 'Low') {
+    this.quality = q;
+    this.ch?.send({ misc: { option: { image_quality: q } } });
+  }
+
+  /** Bloquea el teclado y el ratón del usuario remoto mientras dure la sesión (solo Windows). */
+  blockInput(on: boolean) {
+    this.ch?.send({ misc: { option: { block_input: on ? 'Yes' : 'No' } } });
+  }
 }
 

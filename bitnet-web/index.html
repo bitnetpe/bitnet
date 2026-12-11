@@ -11,6 +11,26 @@
     <strong>Bitnet Soporte</strong> <span class="muted">· cliente web</span>
     <span id="peer" class="muted"></span>
     <nav id="tools" hidden>
+      <span id="lat" class="muted" title="Retardo de ida y vuelta"></span>
+      <label id="monwrap" hidden>Monitor <select id="monitor"></select></label>
+      <label>Imagen <select id="quality">
+        <option value="Best">Nítida</option>
+        <option value="Balanced" selected>Equilibrada</option>
+        <option value="Low">Rápida</option>
+      </select></label>
+      <details id="keys">
+        <summary>Teclas</summary>
+        <div class="menu">
+          <button type="button" data-k="win">Windows</button>
+          <button type="button" data-k="alttab">Alt+Tab</button>
+          <button type="button" data-k="winr">Windows+R (Ejecutar)</button>
+          <button type="button" data-k="taskmgr">Ctrl+Mayús+Esc (Administrador de tareas)</button>
+          <button type="button" data-k="wind">Windows+D (Escritorio)</button>
+          <button type="button" data-k="winl">Windows+L (Bloquear)</button>
+        </div>
+      </details>
+      <label title="El técnico solo mira: no envía ratón ni teclado"><input type="checkbox" id="viewonly"> Solo ver</label>
+      <label title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión"><input type="checkbox" id="block"> Bloquear usuario</label>
       <button id="cad" type="button">Ctrl+Alt+Supr</button>
       <button id="refresh" type="button">Refrescar imagen</button>
       <button id="full" type="button">Pantalla completa</button>
