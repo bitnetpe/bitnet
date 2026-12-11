@@ -1,6 +1,7 @@
 import { Session, type Credential, type Endpoints } from './session';
 import { FileManager, type Entry, type Transfer } from './files';
 import { AudioPlayer } from './audio';
+import { Recorder, recPolicy, type RecPolicy } from './recorder';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('connect');
@@ -25,12 +26,31 @@ let restarting = false;
 let target: { ep: Endpoints; id: string } | null = null;
 const player = new AudioPlayer();
 
+// ───── grabación de la sesión ─────
+const recorder = new Recorder((m) => { toast(m); showRec(); });
+let policy: RecPolicy = 'off';
+const recBox = () => $<HTMLInputElement>('rec');
+function showRec() { $('recdot').hidden = !recorder.active; }
+async function startRec() {
+  if (recorder.active || !session || !target) return;
+  const ok = await recorder.start(canvas, target.id);
+  if (ok) session?.send({ misc: { client_record_status: true } });
+  showRec();
+}
+function stopRec() {
+  if (!recorder.active) return;
+  recorder.stop();
+  session?.send({ misc: { client_record_status: false } });
+  showRec();
+}
+
 function setStatus(t: string, error = false) {
   status.textContent = t;
   status.classList.toggle('error', error);
 }
 
 function reset() {
+  stopRec();
   session = null;
   stopRetry();
   wasConnected = false;
@@ -120,6 +140,7 @@ function startSession(reuse: Credential | null) {
       if ($<HTMLInputElement>('sound').checked) session?.setAudio(true);
       if ($<HTMLInputElement>('lockend').checked) session?.lockAfter(true);
       if ($<HTMLInputElement>('block').checked) session?.blockInput(true);
+      if (policy === 'always' || recBox().checked) void startRec();
       canvas.focus();
     },
     frame: (f) => {
@@ -137,6 +158,7 @@ function startSession(reuse: Credential | null) {
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => {
+      stopRec();   // cada conexión es una grabación: la reconexión empieza otra
       if (wasConnected && scheduleReconnect('Se perdió la conexión.', restarting ? 600 : 60)) return;
       reset(); setStatus('Conexión terminada: ' + r, true);
     },
@@ -507,5 +529,16 @@ if (!import.meta.env.DEV) {
   }, 60_000);
 }
 
-// Abierto desde la consola con ID y clave: conectar sin más pasos.
-if (q.get('id') && field('key').value) form.requestSubmit();
+recBox().addEventListener('change', (e) => {
+  if ((e.target as HTMLInputElement).checked) void startRec(); else stopRec();
+  canvas.focus();
+});
+
+// Abierto desde la consola con ID y clave: conectar sin más pasos (antes, la política de grabación de la consola).
+void (async () => {
+  if (!import.meta.env.DEV) policy = await recPolicy();
+  const box = recBox();
+  if (policy === 'off' || !Recorder.supported()) $('recwrap').hidden = true;
+  if (policy === 'always') { box.checked = true; box.disabled = true; $('recwrap').title = 'La consola exige grabar todas las sesiones desde el navegador'; }
+  if (q.get('id') && field('key').value) form.requestSubmit();
+})();

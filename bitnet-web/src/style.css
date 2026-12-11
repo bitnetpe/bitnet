@@ -79,3 +79,5 @@ canvas { touch-action: none; }
 dialog#typedlg label { display: block; margin: .5rem 0; }
 dialog#typedlg input#typetext { width: 100%; box-sizing: border-box; }
 dialog#typedlg label.check { display: flex; align-items: center; gap: .4rem; }
+
+.recdot { color: #ff6b6b; font-weight: 600; white-space: nowrap; }
