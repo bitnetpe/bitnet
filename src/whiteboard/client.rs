@@ -1,4 +1,4 @@
-use super::{Cursor, CustomEvent};
+use super::{Cursor, CustomEvent, DrawStroke};
 use crate::{
     ipc::{self, Data},
     CHILD_PROCESS,
@@ -37,6 +37,50 @@ struct LastCursorEvent {
 #[inline]
 pub fn get_key_cursor(conn_id: i32) -> String {
     format!("{}-cursor", conn_id)
+}
+
+#[inline]
+pub fn get_key_draw(conn_id: i32) -> String {
+    format!("{}-draw", conn_id)
+}
+
+/// Portun: pizarra. `json` llega del técnico: {"t":"s","id":n,"c":argb,"w":ancho,"p":[x,y,...]} o {"t":"clear"}.
+pub fn portun_draw(conn_id: i32, json: &str) {
+    #[derive(serde_derive::Deserialize)]
+    struct Msg {
+        t: String,
+        #[serde(default)]
+        id: u32,
+        #[serde(default)]
+        c: u32,
+        #[serde(default)]
+        w: f32,
+        #[serde(default)]
+        p: Vec<f32>,
+    }
+    let Ok(m) = serde_json::from_str::<Msg>(json) else {
+        return;
+    };
+    let evt = match m.t.as_str() {
+        "s" if m.p.len() >= 2 && m.p.len() <= 8000 && m.p.len() % 2 == 0 => {
+            CustomEvent::Stroke(DrawStroke {
+                id: m.id,
+                argb: m.c | 0xFF00_0000,
+                width: if m.w.is_finite() { m.w.clamp(1.0, 20.0) } else { 5.0 },
+                pts: m.p,
+            })
+        }
+        "clear" => CustomEvent::ClearDraw,
+        _ => return,
+    };
+    let k = get_key_draw(conn_id);
+    if !CONNS.read().unwrap().contains_key(&k) {
+        if matches!(evt, CustomEvent::ClearDraw) {
+            return;
+        }
+        register_whiteboard(k.clone());
+    }
+    update_whiteboard(k, evt);
 }
 
 pub fn register_whiteboard(k: String) {

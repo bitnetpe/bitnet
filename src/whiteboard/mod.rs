@@ -28,6 +28,18 @@ pub enum CustomEvent {
     Cursor(Cursor),
     Clear,
     Exit,
+    // Portun: pizarra
+    Stroke(DrawStroke),
+    ClearDraw,
+}
+
+/// Portun: un trazo de la pizarra; pts = [x0, y0, x1, y1, ...] en coordenadas de la pantalla.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DrawStroke {
+    pub id: u32,
+    pub argb: u32,
+    pub width: f32,
+    pub pts: Vec<f32>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]

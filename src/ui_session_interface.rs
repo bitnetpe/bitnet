@@ -781,6 +781,15 @@ impl<T: InvokeUiSession> Session<T> {
         self.send(Data::Message(msg_out));
     }
 
+    /// Portun: trazo de la pizarra (JSON) hacia el equipo remoto.
+    pub fn portun_draw(&self, data: String) {
+        let mut misc = Misc::new();
+        misc.set_portun_draw(data);
+        let mut msg_out = Message::new();
+        msg_out.set_misc(misc);
+        self.send(Data::Message(msg_out));
+    }
+
     pub fn send_chat(&self, text: String) {
         let mut misc = Misc::new();
         misc.set_chat_message(ChatMessage {

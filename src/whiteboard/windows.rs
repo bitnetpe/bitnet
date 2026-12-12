@@ -1,7 +1,7 @@
 use super::{
     server::{Ripple, EVENT_PROXY},
     win_linux::{create_font_face, draw_text},
-    Cursor, CustomEvent,
+    Cursor, CustomEvent, DrawStroke,
 };
 use hbb_common::{anyhow::anyhow, log, ResultType};
 use softbuffer::{Context, Surface};
@@ -33,7 +33,9 @@ pub(super) fn create_event_loop() -> ResultType<()> {
         .with_decorations(false);
 
     let mut final_size = None;
+    let mut origin = (0f32, 0f32); // Portun: los trazos llegan en coordenadas de pantalla
     if let Ok((x, y, w, h)) = super::server::get_displays_rect() {
+        origin = (x as f32, y as f32);
         if w > 0 && h > 0 {
             final_size = Some(PhysicalSize::new(w, h));
             window_builder = window_builder
@@ -71,6 +73,7 @@ pub(super) fn create_event_loop() -> ResultType<()> {
 
     let mut ripples: Vec<Ripple> = Vec::new();
     let mut last_cursors: HashMap<String, Cursor> = HashMap::new();
+    let mut strokes: HashMap<String, std::collections::BTreeMap<u32, DrawStroke>> = HashMap::new();
     let mut resized = final_size.is_none();
 
     event_loop.run(move |event, _, control_flow| {
@@ -142,6 +145,37 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                             Transform::identity(),
                             None,
                         );
+                    }
+                }
+
+                // Portun: pizarra
+                for set in strokes.values() {
+                    for s in set.values() {
+                        let mut pb = PathBuilder::new();
+                        let mut it = s.pts.chunks_exact(2);
+                        if let Some(p0) = it.next() {
+                            pb.move_to(p0[0] - origin.0, p0[1] - origin.1);
+                            let mut n = 0;
+                            for p in it {
+                                pb.line_to(p[0] - origin.0, p[1] - origin.1);
+                                n += 1;
+                            }
+                            if n == 0 {
+                                pb.line_to(p0[0] - origin.0 + 0.5, p0[1] - origin.1);
+                            }
+                        }
+                        if let Some(path) = pb.finish() {
+                            let rgba = super::argb_to_rgba(s.argb);
+                            let mut paint = Paint::default();
+                            // Note: The real color is bgra here.
+                            paint.set_color_rgba8(rgba.2, rgba.1, rgba.0, rgba.3);
+                            paint.anti_alias = true;
+                            let mut st = Stroke::default();
+                            st.width = s.width;
+                            st.line_cap = tiny_skia::LineCap::Round;
+                            st.line_join = tiny_skia::LineJoin::Round;
+                            pixmap.stroke_path(&path, &paint, &st, Transform::identity(), None);
+                        }
                     }
                 }
 
@@ -222,7 +256,12 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 CustomEvent::Exit => {
                     *control_flow = ControlFlow::Exit;
                 }
-                _ => {}
+                CustomEvent::Stroke(s) => {
+                    strokes.entry(k).or_default().insert(s.id, s);
+                }
+                CustomEvent::ClearDraw | CustomEvent::Clear => {
+                    strokes.remove(&k);
+                }
             },
             _ => (),
         }

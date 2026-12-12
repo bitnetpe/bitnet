@@ -4074,6 +4074,15 @@ impl Connection<'_> {
                             self.toggle_privacy_mode(t).await;
                         }
                     }
+                    #[cfg(target_os = "windows")]
+                    Some(misc::Union::PortunDraw(d)) => {
+                        if self.authed_conn_type() == Some(AuthConnType::Remote)
+                            && self.peer_keyboard_enabled()
+                            && crate::platform::windows::is_win_10_or_greater()
+                        {
+                            crate::whiteboard::portun_draw(self.inner.id, &d);
+                        }
+                    }
                     Some(misc::Union::ChatMessage(c)) => {
                         self.send_to_cm(ipc::Data::ChatMessage { text: c.text });
                         self.chat_unanswered = true;
@@ -7354,6 +7363,7 @@ mod raii {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
                 use crate::whiteboard;
+                whiteboard::unregister_whiteboard(whiteboard::get_key_draw(self.0)); // Portun: pizarra
                 whiteboard::unregister_whiteboard(whiteboard::get_key_cursor(self.0));
             }
         }
