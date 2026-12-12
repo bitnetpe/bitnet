@@ -745,6 +745,12 @@ fn import_config(path: &str) {
     let path2 = std::path::Path::new(&path2);
     let path = std::path::Path::new(path);
     log::info!("import config from {:?} and {:?}", path, path2);
+    // Portun: si el servicio acaba de copiar la configuración del nombre anterior (con su ID), no se pisa con la
+    // del usuario que instala.
+    if Config::file().with_file_name(crate::common::PORTUN_MIGRATED_MARK).exists() {
+        log::info!("Portun: configuración migrada; no se importa la del instalador");
+        return;
+    }
     let config: Config = load_path(path.into());
     if config.is_empty() {
         log::info!("Empty source config, skipped");

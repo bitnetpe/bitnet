@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "Bitnet" "\0"
-            VALUE "FileDescription", "Bitnet Soporte (escritorio remoto)" "\0"
+            VALUE "CompanyName", "BITNET S.A.C." "\0"
+            VALUE "FileDescription", "Portun (escritorio remoto)" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "rustdesk" "\0"
-            VALUE "LegalCopyright", "Bitnet Soporte, basado en RustDesk (AGPL-3.0). RustDesk (c) Purslane Tech Pte. Ltd." "\0"
+            VALUE "LegalCopyright", "Copyright (c) BITNET S.A.C.. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0" "\0"
             VALUE "OriginalFilename", "rustdesk.exe" "\0"
-            VALUE "ProductName", "Bitnet Soporte" "\0"
+            VALUE "ProductName", "Portun" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

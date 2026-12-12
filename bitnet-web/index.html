@@ -5,12 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- la consola pone aquí un valor nuevo en cada carga (estilos de la terminal) -->
   <meta name="csp-nonce" content="__CSP_NONCE__">
-  <title>Bitnet Soporte · Cliente web</title>
+  <title>Portun · Cliente web</title>
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
   <header>
-    <strong>Bitnet Soporte</strong> <span class="muted">· cliente web</span>
+    <svg class="logo" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><rect width="16" height="16" rx="3.5" fill="#0E1116"/><path d="M4 13.5V8a4 4 0 0 1 8 0v5.5" fill="none" stroke="#B8652A" stroke-width="2"/><circle cx="8" cy="9" r="1.75" fill="#B8652A"/></svg><strong>Portun</strong> <span class="muted">· cliente web</span>
+    <details id="about">
+      <summary>Acerca de</summary>
+      <div class="menu about">
+        <p><strong>Portun</strong> · cliente web</p>
+        <p class="muted">Tus llaves. Tus servidores. Tu control.</p>
+        <p><a href="https://portun.net" target="_blank" rel="noopener">Website</a> · <a href="https://portun.net/privacy" target="_blank" rel="noopener">Privacy Statement</a></p>
+        <p>This software is licensed under AGPL 3.0<br><a href="https://portun.net/source" target="_blank" rel="noopener">Source code is available here</a></p>
+        <p class="subtle">Copyright © BITNET S.A.C. Originally forked from RustDesk.</p>
+      </div>
+    </details>
     <span id="peer" class="muted"></span>
     <nav id="tools" hidden>
       <span id="lat" class="muted" title="Retardo de ida y vuelta"></span>

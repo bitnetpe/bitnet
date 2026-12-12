@@ -238,9 +238,9 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                           InkWell(
                             hoverColor: Colors.transparent,
                             onTap: () => launchUrlString(
-                                'https://bitnet.pe/privacidad.html'),
+                                'https://portun.net/privacy'),
                             child: Tooltip(
-                              message: 'https://bitnet.pe/privacidad.html',
+                              message: 'https://portun.net/privacy',
                               child: Row(children: [
                                 Icon(Icons.launch_outlined, size: 16)
                                     .marginOnly(right: 5),

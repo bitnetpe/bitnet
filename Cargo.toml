@@ -259,9 +259,9 @@ webrtc-util = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d
 webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "49c89bd8d30e6e62e4c1a96cee38fdc11f79ef63" }
 
 [package.metadata.winres]
-LegalCopyright = "Bitnet Soporte, basado en RustDesk (AGPL-3.0). RustDesk (c) Purslane Tech Pte. Ltd."
-ProductName = "Bitnet Soporte"
-FileDescription = "Bitnet Soporte (escritorio remoto)"
+LegalCopyright = "Copyright (c) BITNET S.A.C.. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"
+ProductName = "Portun"
+FileDescription = "Portun (escritorio remoto)"
 OriginalFilename = "rustdesk.exe"
 
 [target.'cfg(target_os="windows")'.build-dependencies]

@@ -119,6 +119,18 @@ async fn start_hbbs_sync_async() {
                 if config::option2bool("stop-service", &Config::get_option("stop-service")) {
                     continue;
                 }
+                // Portun: «Enviar registros» (Acerca de) deja la orden en las opciones; el servicio los sube.
+                if !Config::get_option("portun-send-logs").is_empty() {
+                    Config::set_option("portun-send-logs".to_owned(), "".to_owned());
+                    let body = crate::common::portun_logs_body(&id).to_string();
+                    let result = match crate::post_request(url.replace("heartbeat", "portun_logs"), body, "").await {
+                        Ok(x) if x.trim() == "OK" => "ok".to_owned(),
+                        Ok(x) => format!("error: {}", x.chars().take(200).collect::<String>()),
+                        Err(e) => format!("error: {e}"),
+                    };
+                    log::info!("Portun: envío de registros: {result}");
+                    Config::set_option("portun-send-logs-result".to_owned(), format!("{} {result}", hbb_common::get_time()));
+                }
                 let conns = Connection::alive_conns();
                 if info_uploaded.uploaded && (url != info_uploaded.url || id != info_uploaded.id) {
                     info_uploaded.uploaded = false;

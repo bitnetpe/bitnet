@@ -16,4 +16,4 @@ o = cfg['override-settings']
 o['custom-rendezvous-server'], o['relay-server'] = env['BITNET_ID_SERVER'], env['BITNET_RELAY_SERVER']
 o['api-server'], o['key'] = env['BITNET_API_SERVER'].rstrip('/'), env['BITNET_KEY']
 json.dump(cfg, open(path, 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
-print('configuración de Bitnet escrita (servidor', env['BITNET_ID_SERVER'] + ')')
+print('configuración de Portun escrita (servidor', env['BITNET_ID_SERVER'] + ')')

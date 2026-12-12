@@ -1815,6 +1815,22 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         &exe,
         true,
     )?;
+    // Portun: quitar la instalación con el nombre anterior (su propio desinstalador).
+    let mut remove_old = String::new();
+    for old in crate::common::PORTUN_OLD_APP_NAMES {
+        if old.eq_ignore_ascii_case(&app_name) {
+            continue;
+        }
+        let mut old_path = get_reg_of(&get_subkey(old, false), "InstallLocation");
+        if old_path.is_empty() {
+            old_path = format!("{}\\{}", std::env::var("ProgramFiles").unwrap_or("C:\\Program Files".to_owned()), old);
+        }
+        let old_exe = format!("{}\\{}.exe", old_path.trim_end_matches('\\'), old);
+        if std::path::Path::new(&old_exe).exists() && validate_install_value(&old_exe).is_ok() {
+            log::info!("Portun: se quitará la instalación anterior {old_exe}");
+            remove_old.push_str(&format!("start \"\" /wait \"{old_exe}\" --uninstall\r\n"));
+        }
+    }
     // Remember to check if `update_me` need to be changed if changing the `cmds`.
     // No need to merge the existing dup code, because the code in these two functions are too critical.
     // New code should be written in a common function.
@@ -1822,6 +1838,7 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         "
 {uninstall_str}
 chcp 65001
+{remove_old}
 md \"{path}\"
 {copy_exe}
 {rename_exe}

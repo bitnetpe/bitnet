@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_svg/flutter_svg.dart'; // Portun
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -2616,6 +2617,26 @@ class _About extends StatefulWidget {
 }
 
 class _AboutState extends State<_About> {
+  // Portun: «Enviar registros». Deja la orden al servicio, que sube el final de los registros a la consola.
+  Future<void> _portunSendLogs() async {
+    final before = await bind.mainGetOption(key: 'portun-send-logs-result');
+    await bind.mainSetOption(
+        key: 'portun-send-logs',
+        value: DateTime.now().millisecondsSinceEpoch.toString());
+    showToast('Enviando registros a la consola…');
+    for (var i = 0; i < 30; i++) {
+      await Future.delayed(const Duration(seconds: 1));
+      final r = await bind.mainGetOption(key: 'portun-send-logs-result');
+      if (r.isNotEmpty && r != before) {
+        showToast(r.endsWith(' ok')
+            ? 'Registros enviados a la consola.'
+            : 'No se pudieron enviar los registros.');
+        return;
+      }
+    }
+    showToast('El servicio de Portun no respondió.');
+  }
+
   @override
   Widget build(BuildContext context) {
     return futureBuilder(future: () async {
@@ -2637,20 +2658,34 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
+      // Portun: «Acerca de» con isotipo, versión, enlaces, licencia AGPL-3.0 y atribución.
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
       final scrollController = ScrollController();
+      final subtle = Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFA3ABB6)
+          : const Color(0xFF5B6472);
+      Widget link(String text, void Function() onTap) => InkWell(
+          onTap: onTap,
+          child: Text(text, style: linkStyle).marginSymmetric(vertical: 4.0));
       return SingleChildScrollView(
         controller: scrollController,
         child: _Card(title: translate('About RustDesk'), children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SizedBox(
-                height: 8.0,
-              ),
-              SelectionArea(
-                  child: Text('${translate('Version')}: $version')
-                      .marginSymmetric(vertical: 4.0)),
+              const SizedBox(height: 8.0),
+              Row(children: [
+                SvgPicture.asset('assets/icon.svg', width: 56, height: 56),
+                const SizedBox(width: 14),
+                Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Portun',
+                          style: TextStyle(
+                              fontSize: 24, fontWeight: FontWeight.w700)),
+                      SelectionArea(child: Text('Version: $version')),
+                    ]),
+              ]).marginSymmetric(vertical: 8.0),
               SelectionArea(
                   child: Text('${translate('Build Date')}: $buildDate')
                       .marginSymmetric(vertical: 4.0)),
@@ -2661,50 +2696,19 @@ class _AboutState extends State<_About> {
               SelectionArea(
                   child: Text('${translate('ID')}: $myId')
                       .marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://bitnet.pe/privacidad.html');
-                  },
-                  child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://bitnet.pe/');
-                  },
-                  child: Text(
-                    translate('Website'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              Container(
-                decoration: const BoxDecoration(color: Color(0xFF06111D)),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-                child: SelectionArea(
-                    child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Bitnet S.A.C.\n$license',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          InkWell(
-                            onTap: () => launchUrlString('https://github.com/bitnetpe/bitnet/blob/HEAD/BITNET.md'),
-                            child: Text(
-                              'Software libre bajo la licencia GNU AGPL-3.0.',
-                              style: const TextStyle(color: Color(0xFF3DDC84), decoration: TextDecoration.underline, decorationColor: Color(0xFF3DDC84)),
-                            ),
-                          ).marginOnly(top: 8)
-                        ],
-                      ),
-                    ),
-                  ],
-                )),
-              ).marginSymmetric(vertical: 4.0)
+              link('Website', () => launchUrlString('https://portun.net')),
+              link('Privacy Statement', () => launchUrlString('https://portun.net/privacy')),
+              link('Enviar registros', _portunSendLogs),
+              const SizedBox(height: 12.0),
+              if (license.isNotEmpty)
+                SelectionArea(child: Text(license).marginSymmetric(vertical: 4.0)),
+              const Text('This software is licensed under AGPL 3.0')
+                  .marginSymmetric(vertical: 4.0),
+              link('Source code is available here',
+                  () => launchUrlString('https://portun.net/source')),
+              Text('Copyright © BITNET S.A.C. Originally forked from RustDesk.',
+                      style: TextStyle(color: subtle, fontSize: 12))
+                  .marginOnly(top: 12.0, bottom: 8.0),
             ],
           ).marginOnly(left: _kContentHMargin)
         ]),

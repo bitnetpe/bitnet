@@ -22,7 +22,7 @@ field('rid').value = q.get('id') ?? '';
 field('rs').value = q.get('rs') ?? import.meta.env.VITE_DEV_RS ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/id`;
 field('relay').value = q.get('relay') ?? import.meta.env.VITE_DEV_RELAY ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/relay`;
 field('key').value = q.get('key') ?? saved.key ?? import.meta.env.VITE_DEV_KEY ?? '';
-const myName = q.get('name') || 'Técnico Bitnet (web)';
+const myName = q.get('name') || 'Técnico (web)';
 
 let session: Session | null = null;
 let restarting = false;

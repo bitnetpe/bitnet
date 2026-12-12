@@ -1,7 +1,7 @@
-# Bitnet Soporte · cliente web
+# Portun · cliente web
 
-Controla desde el navegador un equipo con Bitnet Soporte, a través del servidor de Bitnet
-(hbbs/hbbr por WebSocket). Lo abre la consola de Bitnet desde la ficha de cada equipo.
+Controla desde el navegador un equipo con Portun, a través del servidor de Portun
+(hbbs/hbbr por WebSocket). Lo abre la consola de Portun desde la ficha de cada equipo.
 
 - Protocolo: los mismos `.proto` del programa (`libs/base/protos/message.proto`,
   `libs/hbb_common/protos/rendezvous.proto`), leídos al compilar.

@@ -109,7 +109,7 @@ export class Session {
         rs.close();
         if (p.other_failure) throw new Error(p.other_failure);
         const why: Record<string, string> = {
-          ID_NOT_EXIST: 'Ese ID no existe en el servidor de Bitnet.',
+          ID_NOT_EXIST: 'Ese ID no existe en el servidor de Portun.',
           OFFLINE: 'El equipo está apagado o sin conexión.',
           LICENSE_MISMATCH: 'La clave del servidor no coincide.',
           LICENSE_OVERUSE: 'El servidor rechazó la conexión.',

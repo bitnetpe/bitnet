@@ -1,12 +1,12 @@
-name: Bitnet Soporte - publicar versión
+name: Portun - publicar versión
 
-# Publica como Release el instalador de una compilación terminada de «Bitnet Soporte - Windows x64».
-# La consola de Bitnet descarga de aquí la última versión y comprueba su huella SHA-256.
+# Publica como Release el instalador de una compilación terminada de «Portun - Windows x64».
+# La consola de Portun descarga de aquí la última versión y comprueba su huella SHA-256.
 on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "ID de la ejecución de «Bitnet Soporte - Windows x64» (el número de su URL)"
+        description: "ID de la ejecución de «Portun - Windows x64» (el número de su URL)"
         required: true
         type: string
 
@@ -28,7 +28,7 @@ jobs:
           [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "run_id no es un número"; exit 1; }
           gh run view "$RUN_ID" -R "$GITHUB_REPOSITORY" --json workflowName,conclusion,headSha,headBranch > run.json
           cat run.json
-          [ "$(jq -r .workflowName run.json)" = "Bitnet Soporte - Windows x64" ] || { echo "No es una compilación de Bitnet Soporte"; exit 1; }
+          [ "$(jq -r .workflowName run.json)" = "Portun - Windows x64" ] || { echo "No es una compilación de Portun"; exit 1; }
           [ "$(jq -r .conclusion run.json)" = "success" ] || { echo "La compilación no terminó bien"; exit 1; }
           echo "sha=$(jq -r .headSha run.json)" >> "$GITHUB_OUTPUT"
           echo "branch=$(jq -r .headBranch run.json)" >> "$GITHUB_OUTPUT"
@@ -37,18 +37,18 @@ jobs:
         id: files
         run: |
           set -euo pipefail
-          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n bitnet-soporte-windows-x86_64 -D out
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n portun-windows-x86_64 -D out
           cd out && sha256sum -c SHA256SUMS.txt
-          exe=$(ls bitnet-soporte-*-x86_64.exe)
-          ver=${exe#bitnet-soporte-}; ver=${ver%-x86_64.exe}
+          exe=$(ls portun-*-x86_64.exe)
+          ver=${exe#portun-}; ver=${ver%-x86_64.exe}
           [[ "$ver" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "Nombre inesperado: $exe"; exit 1; }
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
-          echo "tag=bitnet-$ver-r$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "tag=portun-$ver-r$RUN_ID" >> "$GITHUB_OUTPUT"
 
       - name: Publicar
         run: |
           set -euo pipefail
-          notes="Bitnet Soporte ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
+          notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
-          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver BITNET.md."
-          gh release create "${{ steps.files.outputs.tag }}" out/bitnet-soporte-*-x86_64.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Bitnet Soporte ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET S.A.C."
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*-x86_64.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest

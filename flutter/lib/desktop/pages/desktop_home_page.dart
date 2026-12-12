@@ -446,7 +446,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
       String btnText = isToUpdate ? 'Update' : 'Download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://rustdesk.com/download');
+        final Uri url = Uri.parse('https://portun.net');
         await launchUrl(url);
       };
       if (isToUpdate) {
@@ -629,8 +629,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
                 colors: [
-                  Color(0xFF06111D), // Bitnet: azul noche
-                  Color(0xFF1F7A4A), // Bitnet: verde
+                  Color(0xFF0E1116), // Portun: obsidiana
+                  Color(0xFF7A4119), // Portun: cobre oscuro
                 ],
               )),
               padding: EdgeInsets.all(20),

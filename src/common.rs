@@ -2644,12 +2644,136 @@ pub fn read_custom_client(config: &str) {
     apply_custom_client(data);
 }
 
+/// Portun: nombres anteriores del programa. Su configuración (con el ID y las claves del equipo) se copia la
+/// primera vez que Portun arranca en cada perfil (el del servicio y el de cada usuario). La antigua no se borra.
+pub const PORTUN_OLD_APP_NAMES: &[&str] = &["BitnetSoporte"];
+/// Marca que deja la migración junto a la configuración: la importación del instalador no debe pisar ese ID.
+pub const PORTUN_MIGRATED_MARK: &str = "portun-migrated";
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn portun_migrate_config(olds: &[&str]) {
+    let new_file = config::Config::file();
+    if new_file.exists() {
+        return;
+    }
+    let new_name = config::APP_NAME.read().unwrap().clone();
+    let Some(new_dir) = new_file.parent().map(|p| p.to_path_buf()) else { return };
+    let Some(app_dir) = new_dir.parent() else { return };
+    let Some(root) = app_dir.parent() else { return };
+    let lower = app_dir.file_name().map(|n| n.to_string_lossy() != new_name).unwrap_or(false);
+    for old in olds {
+        if old.eq_ignore_ascii_case(&new_name) {
+            continue;
+        }
+        let old_dir = root.join(if lower { old.to_lowercase() } else { old.to_string() }).join("config");
+        if !old_dir.join(format!("{old}.toml")).exists() {
+            continue;
+        }
+        match portun_copy_dir(&old_dir, &new_dir, old, &new_name) {
+            Ok(n) => {
+                std::fs::write(new_dir.join(PORTUN_MIGRATED_MARK), old).ok();
+                log::info!("Portun: {n} archivos de configuración copiados desde {}", old_dir.display());
+            }
+            Err(e) => log::error!("Portun: no se pudo copiar la configuración de {}: {e}", old_dir.display()),
+        }
+        return;
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+fn portun_copy_dir(from: &std::path::Path, to: &std::path::Path, old: &str, new: &str) -> std::io::Result<usize> {
+    std::fs::create_dir_all(to)?;
+    let mut n = 0;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let name = e.file_name().to_string_lossy().to_string();
+        let target = to.join(match name.strip_prefix(old) {
+            Some(rest) => format!("{new}{rest}"),
+            None => name.clone(),
+        });
+        if e.file_type()?.is_dir() {
+            n += portun_copy_dir(&e.path(), &target, old, new)?;
+        } else if !target.exists() {
+            std::fs::copy(e.path(), &target)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+/// Portun: «Enviar registros» (Acerca de). El final de los registros de este equipo (del servicio y de cada
+/// usuario), para subirlos a la consola. Máximo 12 archivos, 192 KB por archivo y 1,5 MB en total.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub fn portun_logs_body(id: &str) -> serde_json::Value {
+    use std::io::{Read, Seek, SeekFrom};
+    const PER_FILE: u64 = 192 * 1024;
+    const TOTAL: usize = 1536 * 1024;
+    fn walk(dir: &std::path::Path, depth: u8, out: &mut Vec<(std::time::SystemTime, std::path::PathBuf)>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() && depth < 2 {
+                walk(&p, depth + 1, out);
+            } else if p.extension().map(|x| x == "log").unwrap_or(false) {
+                if let Ok(t) = e.metadata().and_then(|m| m.modified()) {
+                    out.push((t, p));
+                }
+            }
+        }
+    }
+    let mut files = vec![];
+    let mut dirs = vec![config::Config::log_path()];
+    #[cfg(windows)]
+    {
+        let users: std::path::PathBuf = std::env::var("PUBLIC")
+            .ok()
+            .and_then(|p| std::path::Path::new(&p).parent().map(|x| x.to_path_buf()))
+            .unwrap_or_else(|| "C:\\Users".into());
+        if let Ok(rd) = std::fs::read_dir(users) {
+            for u in rd.flatten() {
+                dirs.push(u.path().join("AppData").join("Roaming").join(get_app_name()).join("log"));
+            }
+        }
+    }
+    for d in &dirs {
+        walk(d, 0, &mut files);
+    }
+    files.sort_by(|a, b| b.0.cmp(&a.0));
+    files.dedup_by(|a, b| a.1 == b.1);
+    let mut out = vec![];
+    let mut total = 0;
+    for (_, p) in files.into_iter().take(12) {
+        let Ok(mut f) = std::fs::File::open(&p) else { continue };
+        let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        if len > PER_FILE {
+            f.seek(SeekFrom::Start(len - PER_FILE)).ok();
+        }
+        let mut buf = vec![];
+        (&mut f).take(PER_FILE).read_to_end(&mut buf).ok();
+        let text = String::from_utf8_lossy(&buf).to_string();
+        if total + text.len() > TOTAL {
+            break;
+        }
+        total += text.len();
+        out.push(serde_json::json!({ "name": p.to_string_lossy(), "text": text }));
+    }
+    serde_json::json!({
+        "id": id,
+        "uuid": crate::encode64(hbb_common::get_uuid()),
+        "app": get_app_name(),
+        "version": crate::VERSION,
+        "files": out,
+    })
+}
+
 /// Bitnet: aplica una configuración de cliente personalizado ya comprobada
 /// (la firmada de custom.txt o la compilada dentro del programa).
 pub fn apply_custom_client(mut data: std::collections::HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {
         if let Some(app_name) = app_name.as_str() {
             *config::APP_NAME.write().unwrap() = app_name.to_owned();
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            portun_migrate_config(PORTUN_OLD_APP_NAMES);
         }
     }
 

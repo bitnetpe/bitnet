@@ -1,5 +1,5 @@
 # Generado por bitnet_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.
-name: Bitnet Soporte - Windows x64
+name: Portun - Windows x64
 
 on:
   workflow_dispatch:
@@ -498,14 +498,14 @@ jobs:
       - name: Bitnet - nombre final y huella
         shell: bash
         run: |
-          mv ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/bitnet-soporte-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
-          cd SignOutput && sha256sum bitnet-soporte-*.exe | tee SHA256SUMS.txt
+          mv ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
 
       - name: Bitnet - subir instalador
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: bitnet-soporte-windows-${{ matrix.job.arch }}
+          name: portun-windows-${{ matrix.job.arch }}
           path: |
-            ./SignOutput/bitnet-soporte-*.exe
+            ./SignOutput/portun-*.exe
             ./SignOutput/SHA256SUMS.txt
           if-no-files-found: error
