@@ -1661,6 +1661,8 @@ fn get_after_install(
     )
     {create_service}
     reg add HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1
+    reg add \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2
+    reg add \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2
     ", create_service=get_create_service(&exe))
 }
 
@@ -1896,6 +1898,8 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
     taskkill /F /IM {app_name}.exe{filter}
     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
     reg delete HKEY_CLASSES_ROOT\\{ext} /f
+    reg delete \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized
+    reg delete \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized
     netsh advfirewall firewall delete rule name=\"{app_name} Service\"
     ",
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
