@@ -1930,6 +1930,21 @@ fn process_seq(en: &mut Enigo, sequence: &str) {
         return;
     }
 
+    #[cfg(target_os = "windows")]
+    {
+        // Bitnet: teclas reales para que el texto llegue también a las consolas.
+        let mut buf = [0u8; 4];
+        for c in sequence.chars() {
+            let dead = matches!(c, '^' | '`' | '\u{b4}' | '\u{a8}' | '~');
+            if !c.is_control() && !dead && (c as u32) < 0x10000 && en.key_down(Key::Layout(c)).is_ok() {
+                en.key_up(Key::Layout(c));
+            } else {
+                en.key_sequence(c.encode_utf8(&mut buf));
+            }
+        }
+        return;
+    }
+    #[allow(unreachable_code)]
     en.key_sequence(&sequence);
 }
 
