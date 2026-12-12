@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- la consola pone aquí un valor nuevo en cada carga (estilos de la terminal) -->
+  <meta name="csp-nonce" content="__CSP_NONCE__">
   <title>Bitnet Soporte · Cliente web</title>
   <link rel="stylesheet" href="./src/style.css">
 </head>
@@ -30,6 +32,7 @@
         </div>
       </details>
       <button id="filesbtn" type="button">Archivos</button>
+      <button id="termbtn" type="button" title="Consola de comandos del equipo, con el usuario de su sesión, sin tomar la pantalla">Terminal</button>
       <button id="chatbtn" type="button">Chat</button>
       <button id="kbd" type="button" title="Mostrar el teclado (tabletas y celulares)" aria-label="Teclado en pantalla">⌨</button>
       <label title="Oír el sonido del equipo remoto"><input type="checkbox" id="sound"> Sonido</label>
@@ -87,6 +90,10 @@
       <label class="check"><input type="checkbox" id="typeenter" checked> Pulsar Intro al final</label>
       <div class="row"><button type="button" id="tcancel" class="ghost">Cancelar</button><button type="submit" id="tok">Escribir</button></div>
     </form>
+  </dialog>
+  <dialog id="termdlg" aria-labelledby="tth">
+    <div class="fhead"><h2 id="tth">Terminal del equipo</h2><span id="tinfo" class="small" role="status"></span><button type="button" id="tclose" aria-label="Cerrar la terminal">✕</button></div>
+    <div id="termbox"></div>
   </dialog>
  <dialog id="files" aria-labelledby="fh">
     <div class="fhead">

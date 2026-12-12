@@ -2,6 +2,9 @@ import { Session, type Credential, type Endpoints } from './session';
 import { FileManager, type Entry, type Transfer } from './files';
 import { AudioPlayer } from './audio';
 import { Recorder, recPolicy, type RecPolicy } from './recorder';
+import { RemoteTerminal, allowNoncedStyles } from './terminal';
+
+allowNoncedStyles();
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const form = $<HTMLFormElement>('connect');
@@ -51,6 +54,7 @@ function setStatus(t: string, error = false) {
 
 function reset() {
   stopRec();
+  if (tsess || rterm) closeTerminal();
   session = null;
   stopRetry();
   wasConnected = false;
@@ -498,6 +502,43 @@ function showTransfer(t: Transfer) {
 }
 
 $('filesbtn').addEventListener('click', openFiles);
+
+// ───── terminal remota (consola de comandos del equipo, conexión aparte) ─────
+const termdlg = $<HTMLDialogElement>('termdlg');
+const tinfo = $('tinfo');
+let tsess: Session | null = null;
+let rterm: RemoteTerminal | null = null;
+function openTerminal() {
+  termdlg.showModal();
+  if (!rterm) rterm = new RemoteTerminal($('termbox'), (t) => { tinfo.textContent = t; });
+  rterm.term.focus();
+  if (tsess) return;
+  if (!target || !session) { tinfo.textContent = 'Conéctese primero al equipo.'; return; }
+  tinfo.textContent = 'Conectando la terminal…';
+  const t = rterm;
+  const s = new Session(target.ep, target.id, myName, {
+    status: (x) => { tinfo.textContent = x; },
+    error: (x) => { tinfo.textContent = x; },
+    needPassword: () => { tinfo.textContent = 'El equipo pidió otra vez la contraseña. Cierre la terminal, vuelva a conectar y reintente.'; tsess?.stop(); tsess = null; },
+    connected: () => {}, frame: (f) => f.close(), clipboard: () => {}, display: () => {}, delay: () => {},
+    closed: (r) => { tinfo.textContent = 'Conexión de terminal terminada: ' + r; tsess = null; },
+    ready: () => t.open(),
+    terminal: (r) => t.onResponse(r),
+  }, 'terminal', session.credential);
+  t.attach(s);
+  tsess = s;
+  void s.start();
+}
+function closeTerminal() {
+  rterm?.close(); rterm = null;
+  tsess?.stop(); tsess = null;
+  if (termdlg.open) termdlg.close();
+  canvas.focus();
+}
+$('termbtn').addEventListener('click', openTerminal);
+$('tclose').addEventListener('click', closeTerminal);
+// Esc es una tecla más de la terminal: no cierra la ventana
+termdlg.addEventListener('cancel', (e) => e.preventDefault());
 $('fclose').addEventListener('click', () => { dlg.close(); canvas.focus(); });
 $('fup').addEventListener('click', () => { if (fm) fm.list(fm.parent(fm.path)); });
 $('fgo').addEventListener('click', () => { const p = $<HTMLInputElement>('fpath').value.trim(); if (p) fm?.list(p); });

@@ -32,8 +32,10 @@ export interface SessionEvents {
   chat?(text: string): void;
   /** mensajes de archivos (file_response / file_action), solo en sesiones de archivos */
   file?(m: Msg): void;
-  /** sesión de archivos lista (después de iniciar sesión) */
+  /** sesión de archivos o de terminal lista (después de iniciar sesión) */
   ready?(): void;
+  /** respuestas de la terminal remota (opened / data / closed / error), solo en sesiones de terminal */
+  terminal?(r: Msg): void;
   /** formato del sonido remoto y sus tramas (Opus) */
   audioFormat?(f: { sampleRate: number; channels: number }): void;
   audio?(data: Uint8Array): void;
@@ -67,7 +69,7 @@ export class Session {
   private audioOn = false;
 
   constructor(private ep: Endpoints, private id: string, private myName: string, private ev: SessionEvents,
-    private kind: 'remote' | 'files' = 'remote', private reuse: Credential | null = null) {}
+    private kind: 'remote' | 'files' | 'terminal' = 'remote', private reuse: Credential | null = null) {}
 
   /** para abrir la sesión de archivos con la misma contraseña */
   get credential() { return this.cred; }
@@ -156,7 +158,7 @@ export class Session {
     ch.setKey(key);
   }
 
-  private get connType() { return this.kind === 'files' ? 'FILE_TRANSFER' : 'DEFAULT_CONN'; }
+  private get connType() { return this.kind === 'files' ? 'FILE_TRANSFER' : this.kind === 'terminal' ? 'TERMINAL' : 'DEFAULT_CONN'; }
 
   login(password: string) {
     void this.sendLogin(password);
@@ -174,6 +176,8 @@ export class Session {
     this.ch?.send({
       login_request: this.kind === 'files'
         ? { ...base, file_transfer: { dir: '', show_hidden: false } }
+        // terminal con el usuario de la sesión abierta en el equipo; no persistente: se cierra al salir
+        : this.kind === 'terminal' ? { ...base, terminal: { service_id: '' }, option: { terminal_persistent: 'No' } }
         : {
           ...base, video_ack_required: true,
           option: {
@@ -200,7 +204,7 @@ export class Session {
           if (/wrong password/i.test(r.error)) this.ev.needPassword(true);
           else this.ev.error(r.error);
         } else if (r.peer_info) {
-          if (this.kind === 'files') { this.platform = r.peer_info.platform ?? ''; this.ev.ready?.(); }
+          if (this.kind !== 'remote') { this.platform = r.peer_info.platform ?? ''; this.ev.ready?.(); }
           else this.onPeerInfo(r.peer_info);
         }
       }
@@ -210,6 +214,7 @@ export class Session {
         if (m.test_delay.last_delay) this.ev.delay(m.test_delay.last_delay);
       }
       else if (m.file_response || m.file_action) this.ev.file?.(m);
+      else if (m.terminal_response) this.ev.terminal?.(m.terminal_response);
       else if (m.audio_frame) { if (this.audioOn && m.audio_frame.data?.length) this.ev.audio?.(m.audio_frame.data); }
       else if (m.clipboard) this.onClipboard([m.clipboard]);
       else if (m.multi_clipboards) this.onClipboard(m.multi_clipboards.clipboards ?? []);

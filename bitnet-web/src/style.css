@@ -81,3 +81,9 @@ dialog#typedlg input#typetext { width: 100%; box-sizing: border-box; }
 dialog#typedlg label.check { display: flex; align-items: center; gap: .4rem; }
 
 .recdot { color: #ff6b6b; font-weight: 600; white-space: nowrap; }
+
+dialog#termdlg { width: min(1100px, 96vw); height: min(680px, 90vh); background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0; }
+dialog#termdlg[open] { display: flex; flex-direction: column; }
+dialog#termdlg::backdrop { background: rgba(0,0,0,.55); }
+dialog#termdlg #tinfo { flex: 1; margin: 0 .8rem; color: var(--muted); }
+#termbox { flex: 1; min-height: 0; padding: .4rem; background: #0b1622; }
