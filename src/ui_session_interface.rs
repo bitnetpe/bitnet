@@ -1891,10 +1891,16 @@ impl<T: InvokeUiSession> Interface for Session<T> {
                 .unwrap()
                 .selected_windows_session_id
                 .to_owned();
-            if selected == Some(pi.windows_sessions.current_sid) {
-                self.send_selected_session_id(pi.windows_sessions.current_sid.to_string());
+            // Bitnet: si el programa ya corre en una sesión con usuario (p. ej. una sesión RDP abierta),
+            // se comparte esa sesión sin preguntar. Elegir la consola obliga a Windows a pedir la contraseña
+            // y, al iniciar sesión ahí, Windows desconecta la sesión RDP de ese usuario.
+            let current = pi.windows_sessions.current_sid;
+            if selected == Some(current) || (selected.is_none() && !pi.username.is_empty()) {
+                self.send_selected_session_id(current.to_string());
             } else {
-                self.set_multiple_windows_session(pi.windows_sessions.sessions.clone());
+                let mut sessions = pi.windows_sessions.sessions.clone();
+                sessions.sort_by_key(|e| e.sid != current);
+                self.set_multiple_windows_session(sessions);
             }
         }
     }

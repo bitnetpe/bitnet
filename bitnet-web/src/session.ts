@@ -230,6 +230,10 @@ export class Session {
 
   private onPeerInfo(pi: Msg) {
     this.platform = pi.platform ?? '';
+    // Windows con varias sesiones (p. ej. una sesión RDP abierta): el equipo espera que se elija una.
+    // Se comparte la sesión donde ya corre el programa, sin cambiar a la consola ni pedir contraseña.
+    const ws = pi.windows_sessions;
+    if (ws?.sessions?.length) this.send({ misc: { selected_sid: ws.current_sid ?? 0 } });
     const list: Msg[] = pi.displays ?? [];
     const d = list[pi.current_display ?? 0] ?? list[0];
     if (!d) { this.ev.error('El equipo remoto no tiene pantallas.'); return; }
