@@ -1661,8 +1661,6 @@ fn get_after_install(
     )
     {create_service}
     reg add HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System /f /v SoftwareSASGeneration /t REG_DWORD /d 1
-    reg add \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2
-    reg add \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2
     ", create_service=get_create_service(&exe))
 }
 
@@ -1806,8 +1804,14 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         Some(reg_value_desktop_shortcuts),
         Some(reg_value_printer),
     );
+    // Bitnet: casilla del instalador «RDP minimizado».
+    let rdp_keep_drawing = if options.contains("rdpdraw") {
+        "reg add \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2\r\nreg add \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2"
+    } else {
+        ""
+    };
     let after_install = native_after_install_commands(
-        format!("{after_install}\r\n{install_remote_printer}"),
+        format!("{after_install}\r\n{install_remote_printer}\r\n{rdp_keep_drawing}"),
         &exe,
         true,
     )?;
