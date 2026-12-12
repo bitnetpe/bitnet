@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -90,6 +91,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   final _uniqueKey = UniqueKey();
 
   late FFI _ffi;
+  Timer? _portunDropTimer; // Portun: archivos soltados en la pantalla remota
 
   FileModel get model => _ffi.fileModel;
   JobController get jobController => model.jobController;
@@ -121,10 +123,47 @@ class _FileManagerPageState extends State<FileManagerPage>
       widget.tabController?.onSelected?.call(widget.id);
     });
     WidgetsBinding.instance.addObserver(this);
+    _portunDropTimer = Timer.periodic(
+        const Duration(seconds: 1), (_) => _portunCheckDrop());
+  }
+
+  // Portun: sube los archivos soltados sobre la sesión remota de este equipo a la carpeta remota abierta.
+  void _portunCheckDrop() {
+    final key = 'portun-drop-${widget.id}';
+    final raw = bind.mainGetLocalOption(key: key);
+    if (raw.isEmpty) return;
+    final remoteDir = model.remoteController.directory.value.path;
+    if (remoteDir.isEmpty) return; // aún conectando: se reintenta en un segundo
+    bind.mainSetLocalOption(key: key, value: '');
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final t = (m['t'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - t > 120000) return;
+      final items = SelectedItems(isLocal: false);
+      var n = 0;
+      for (final p in (m['paths'] as List).cast<String>()) {
+        final isDir = FileSystemEntity.isDirectorySync(p);
+        final f = File(p);
+        if (!isDir && !f.existsSync()) continue;
+        items.add(Entry()
+          ..path = p
+          ..name = p.split(RegExp(r'[\\/]')).last
+          ..size = isDir ? 0 : f.lengthSync());
+        n++;
+      }
+      if (n == 0) return;
+      model.remoteController
+          .sendFiles(items, model.localController.directoryData());
+      showToast(portunT('Enviando $n elemento(s) a $remoteDir',
+          'Sending $n item(s) to $remoteDir'));
+    } catch (e) {
+      debugPrint('portun-drop: $e');
+    }
   }
 
   @override
   void dispose() {
+    _portunDropTimer?.cancel();
     model.close().whenComplete(() {
       _ffi.close();
       _ffi.dialogManager.dismissAll();

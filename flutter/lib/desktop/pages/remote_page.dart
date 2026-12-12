@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:desktop_drop/desktop_drop.dart';
 
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:flutter/material.dart';
@@ -711,6 +713,74 @@ class _RemotePageState extends State<RemotePage>
         ),
       );
 
+  // Portun: arrastrar archivos a la pantalla remota.
+  final RxBool _portunDropping = false.obs;
+
+  Widget _portunDropTarget(Widget child) {
+    return DropTarget(
+      onDragEntered: (_) => _portunDropping.value = true,
+      onDragExited: (_) => _portunDropping.value = false,
+      onDragDone: (detail) {
+        _portunDropping.value = false;
+        _portunSendDropped(detail.files
+            .map((f) => f.path)
+            .where((p) => p.isNotEmpty)
+            .toList());
+      },
+      child: Stack(fit: StackFit.passthrough, children: [
+        child,
+        Positioned.fill(
+          child: Obx(() => _portunDropping.value
+              ? IgnorePointer(
+                  child: Container(
+                    color: const Color(0x990E1116),
+                    alignment: Alignment.center,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 22, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF161B22),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFFC8743A), width: 2),
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.upload_file,
+                            color: Color(0xFFC8743A), size: 22),
+                        const SizedBox(width: 10),
+                        Text(
+                            portunT('Suelta para enviar al equipo remoto',
+                                'Drop to send to the remote computer'),
+                            style: const TextStyle(
+                                color: Color(0xFFF4F1EA), fontSize: 15)),
+                      ]),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink()),
+        ),
+      ]),
+    );
+  }
+
+  void _portunSendDropped(List<String> paths) {
+    if (paths.isEmpty) return;
+    bind.mainSetLocalOption(
+        key: 'portun-drop-${widget.id}',
+        value: jsonEncode({
+          't': DateTime.now().millisecondsSinceEpoch,
+          'paths': paths,
+        }));
+    connect(context, widget.id,
+        loginMethod: bind.sessionGetCommonSync(
+                sessionId: _ffi.sessionId, key: 'login_method', param: '') ??
+            '',
+        isFileTransfer: true,
+        connToken: bind.sessionGetConnToken(sessionId: _ffi.sessionId));
+    showToast(portunT('Abriendo la transferencia de archivos…',
+        'Opening file transfer…'));
+  }
+
   Widget buildBody(BuildContext context) {
     remoteToolbar(BuildContext context) => RemoteToolbar(
           id: widget.id,
@@ -759,7 +829,7 @@ class _RemotePageState extends State<RemotePage>
                     }
                   },
                   inputModel: _ffi.inputModel,
-                  child: getBodyForDesktop(context))),
+                  child: _portunDropTarget(getBodyForDesktop(context)))),
           Stack(
             children: [
               _ffi.ffiModel.pi.isSet.isTrue &&
