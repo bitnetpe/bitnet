@@ -116,6 +116,7 @@ function startSession(reuse: Credential | null) {
   session = new Session(ep, id, myName, {
     status: (t) => setStatus(t),
     error: (t) => {
+      diag('main', 'error', t);
       // durante la reconexión, un intento fallido (equipo aún apagado) solo programa otro
       if (retryUntil && scheduleReconnect('El equipo aún no responde.', 0)) return;
       setStatus(t, true); if (!canvas.hidden || !pwForm.hidden) return; reset(); setStatus(t, true);
@@ -162,6 +163,7 @@ function startSession(reuse: Credential | null) {
     display: (n) => { $<HTMLSelectElement>('monitor').value = String(n); },
     delay: (ms) => { $('lat').textContent = `${ms} ms`; },
     closed: (r) => {
+      diag('main', 'cerrada', r);
       stopRec();   // cada conexión es una grabación: la reconexión empieza otra
       if (wasConnected && scheduleReconnect('Se perdió la conexión.', restarting ? 600 : 60)) return;
       reset(); setStatus('Conexión terminada: ' + r, true);
@@ -503,6 +505,14 @@ function showTransfer(t: Transfer) {
 
 $('filesbtn').addEventListener('click', openFiles);
 
+// ───── diagnóstico: pasos de las conexiones al registro de la consola (sin contraseñas ni lo tecleado) ─────
+function diag(kind: string, ev: string, msg = '') {
+  if (import.meta.env.DEV) { console.info('[diag]', kind, ev, msg); return; }
+  void fetch('/web-diag', { method: 'POST', credentials: 'same-origin', keepalive: true, body: JSON.stringify({ rid: target?.id ?? '', kind, ev, msg }) }).catch(() => {});
+}
+window.addEventListener('error', (e) => diag('page', 'error', `${e.message} @${e.filename?.split('/').pop()}:${e.lineno}`));
+window.addEventListener('unhandledrejection', (e) => diag('page', 'rejection', String((e.reason as Error)?.message ?? e.reason)));
+
 // ───── terminal remota (consola de comandos del equipo, conexión aparte) ─────
 const termdlg = $<HTMLDialogElement>('termdlg');
 const tinfo = $('tinfo');
@@ -513,18 +523,25 @@ function openTerminal() {
   if (!rterm) rterm = new RemoteTerminal($('termbox'), (t) => { tinfo.textContent = t; });
   rterm.term.focus();
   if (tsess) return;
-  if (!target || !session) { tinfo.textContent = 'Conéctese primero al equipo.'; return; }
+  if (!target || !session) { tinfo.textContent = 'Conéctese primero al equipo.'; diag('term', 'sin-sesion'); return; }
   tinfo.textContent = 'Conectando la terminal…';
+  const cred = session.credential;
+  diag('term', 'abrir', cred?.p1 ? 'con credencial' : 'sin credencial');
   const t = rterm;
   const s = new Session(target.ep, target.id, myName, {
-    status: (x) => { tinfo.textContent = x; },
-    error: (x) => { tinfo.textContent = x; },
-    needPassword: () => { tinfo.textContent = 'El equipo pidió otra vez la contraseña. Cierre la terminal, vuelva a conectar y reintente.'; tsess?.stop(); tsess = null; },
+    status: (x) => { tinfo.textContent = x; diag('term', 'estado', x); },
+    error: (x) => { tinfo.textContent = x; diag('term', 'error', x); },
+    needPassword: (w) => { tinfo.textContent = 'El equipo pidió otra vez la contraseña. Cierre la terminal, vuelva a conectar y reintente.'; diag('term', 'pide-clave', w ? 'incorrecta' : ''); tsess?.stop(); tsess = null; },
     connected: () => {}, frame: (f) => f.close(), clipboard: () => {}, display: () => {}, delay: () => {},
-    closed: (r) => { tinfo.textContent = 'Conexión de terminal terminada: ' + r; tsess = null; },
-    ready: () => t.open(),
-    terminal: (r) => t.onResponse(r),
-  }, 'terminal', session.credential);
+    closed: (r) => { tinfo.textContent = 'Conexión de terminal terminada: ' + r; diag('term', 'cerrada', r); tsess = null; },
+    ready: () => { diag('term', 'sesion-lista'); t.open(); },
+    terminal: (r) => {
+      if (r.opened) diag('term', 'abierta', `ok=${!!r.opened.success} ${r.opened.message ?? ''}`);
+      else if (r.closed) diag('term', 'fin', `codigo=${r.closed.exit_code ?? 0}`);
+      else if (r.error) diag('term', 'error-remoto', r.error.message ?? '');
+      t.onResponse(r);
+    },
+  }, 'terminal', cred);
   t.attach(s);
   tsess = s;
   void s.start();
