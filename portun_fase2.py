@@ -295,3 +295,46 @@ once('src/core_main.rs', """        crate::portable_service::client::set_quick_s
         }
     }""",
      'Portun: el ejecutable de soporte rápido')
+
+print('11. ajustes de la tarjeta y del soporte rápido')
+# Los campos del ID y la contraseña heredaban el relleno de los cuadros de texto: dentro de la tarjeta, sin fondo.
+once(H, """                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          contentPadding: EdgeInsets.only(top: 10, bottom: 10),
+                        ),""",
+     """                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          filled: false, // Portun: sin fondo dentro de la tarjeta
+                          contentPadding: EdgeInsets.only(top: 10, bottom: 10),
+                        ),""",
+     'filled: false, // Portun: sin fondo dentro de la tarjeta\n                          contentPadding: EdgeInsets.only(top: 10')
+once(H, """                            decoration: InputDecoration(
+                              border: InputBorder.none,
+                              contentPadding:
+                                  EdgeInsets.only(top: 14, bottom: 10),
+                            ),""",
+     """                            decoration: InputDecoration(
+                              border: InputBorder.none,
+                              filled: false, // Portun: sin fondo dentro de la tarjeta
+                              contentPadding:
+                                  EdgeInsets.only(top: 14, bottom: 10),
+                            ),""",
+     'filled: false, // Portun: sin fondo dentro de la tarjeta\n                              contentPadding:\n')
+# Con Portun instalado, el servicio no atiende a otro ejecutable y la ventana del soporte rápido se quedaría en
+# «Generando…»: en ese caso abre el Portun instalado y termina.
+once('src/core_main.rs', """        // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID""",
+     """        // Portun: con Portun instalado, el soporte rápido abre el programa instalado (su servicio no atiende
+        // a otro ejecutable).
+        if crate::platform::is_installed()
+            && args.is_empty()
+            && (std::env::args().any(|a| a == "--quick_support") || is_quick_support_exe(&arg_exe))
+        {
+            let exe = crate::platform::windows::get_install_info().3;
+            if std::path::Path::new(&exe).exists()
+                && std::process::Command::new(&exe).spawn().is_ok()
+            {
+                return None;
+            }
+        }
+        // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID""",
+     'el soporte rápido abre el programa instalado')

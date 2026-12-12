@@ -177,6 +177,19 @@ pub fn core_main() -> Option<CoreMainAction> {
                 || config::LocalConfig::get_option("pre-elevate-service") == "Y"
                 || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
         crate::portable_service::client::set_quick_support(_is_quick_support);
+        // Portun: con Portun instalado, el soporte rápido abre el programa instalado (su servicio no atiende
+        // a otro ejecutable).
+        if crate::platform::is_installed()
+            && args.is_empty()
+            && (std::env::args().any(|a| a == "--quick_support") || is_quick_support_exe(&arg_exe))
+        {
+            let exe = crate::platform::windows::get_install_info().3;
+            if std::path::Path::new(&exe).exists()
+                && std::process::Command::new(&exe).spawn().is_ok()
+            {
+                return None;
+            }
+        }
         // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID
         // y la contraseña para recibir ayuda, sin la parte de conectarse a otros equipos.
         if !crate::platform::is_installed()
