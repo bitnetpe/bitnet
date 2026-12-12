@@ -338,3 +338,27 @@ once('src/core_main.rs', """        // Portun: el ejecutable de soporte rápido 
         }
         // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID""",
      'el soporte rápido abre el programa instalado')
+
+print('12. ejecutable portable y de soporte rápido: ventanita de carga, datos del archivo y carpeta (libs/portable)')
+# Imágenes de marca/portun/empaquetador.py (generadas desde la paleta; rótulo en Inter, licencia OFL).
+for src, dst in (('portable-label.png', 'libs/portable/src/res/label.png'), ('portable-spin.gif', 'libs/portable/src/res/spin.gif')):
+    shutil.copyfile(ASSETS / src, root / dst)
+print('  copiados: label.png, spin.gif')
+PU = 'libs/portable/src/ui.rs'
+once(PU, 'const BG_COLOR: [u8; 3] = [90, 90, 120];', 'const BG_COLOR: [u8; 3] = [14, 17, 22]; // Portun: obsidiana', 'Portun: obsidiana')
+once(PU, 'const BORDER_COLOR: [u8; 3] = [40, 40, 40];', 'const BORDER_COLOR: [u8; 3] = [38, 45, 55];', '[38, 45, 55]')
+PC = 'libs/portable/Cargo.toml'
+for old, new in (('description = "RustDesk Remote Desktop"', 'description = "Portun"'),
+                 ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
+                  'LegalCopyright = "Copyright (c) BITNET S.A.C. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"'),
+                 ('ProductName = "RustDesk"', 'ProductName = "Portun"'),
+                 ('OriginalFilename = "rustdesk.exe"', 'OriginalFilename = "portun.exe"'),
+                 ('FileDescription = "RustDesk Remote Desktop"', 'FileDescription = "Portun"')):
+    once(PC, old, new, new)
+# Carpeta donde se descomprime (%LOCALAPPDATA%\<nombre>): «portun» en lugar de «rustdesk», sin chocar con un RustDesk.
+once('libs/portable/src/main.rs', """        .map(|stem| stem.trim().to_lowercase())
+        .filter(|stem| !stem.is_empty())""",
+     """        .map(|stem| stem.trim().to_lowercase())
+        .map(|stem| if stem == "rustdesk" { "portun".to_owned() } else { stem }) // Portun
+        .filter(|stem| !stem.is_empty())""",
+     '"portun".to_owned() } else { stem }) // Portun')

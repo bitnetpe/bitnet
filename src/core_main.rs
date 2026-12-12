@@ -177,30 +177,6 @@ pub fn core_main() -> Option<CoreMainAction> {
                 || config::LocalConfig::get_option("pre-elevate-service") == "Y"
                 || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
         crate::portable_service::client::set_quick_support(_is_quick_support);
-        // Portun: con Portun instalado, el soporte rápido abre el programa instalado (su servicio no atiende
-        // a otro ejecutable).
-        if crate::platform::is_installed()
-            && args.is_empty()
-            && (std::env::args().any(|a| a == "--quick_support") || is_quick_support_exe(&arg_exe))
-        {
-            let exe = crate::platform::windows::get_install_info().3;
-            if std::path::Path::new(&exe).exists()
-                && std::process::Command::new(&exe).spawn().is_ok()
-            {
-                return None;
-            }
-        }
-        // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID
-        // y la contraseña para recibir ayuda, sin la parte de conectarse a otros equipos.
-        if !crate::platform::is_installed()
-            && (std::env::args().any(|a| a == "--quick_support")
-                || (args.is_empty() && is_quick_support_exe(&arg_exe)))
-        {
-            config::HARD_SETTINGS
-                .write()
-                .unwrap()
-                .insert("conn-type".to_owned(), "incoming".to_owned());
-        }
     }
     let mut log_name = "".to_owned();
     // Keep portable-service logs under a stable directory name.
@@ -769,12 +745,6 @@ fn import_config(path: &str) {
     let path2 = std::path::Path::new(&path2);
     let path = std::path::Path::new(path);
     log::info!("import config from {:?} and {:?}", path, path2);
-    // Portun: si el servicio acaba de copiar la configuración del nombre anterior (con su ID), no se pisa con la
-    // del usuario que instala.
-    if Config::file().with_file_name(crate::common::PORTUN_MIGRATED_MARK).exists() {
-        log::info!("Portun: configuración migrada; no se importa la del instalador");
-        return;
-    }
     let config: Config = load_path(path.into());
     if config.is_empty() {
         log::info!("Empty source config, skipped");

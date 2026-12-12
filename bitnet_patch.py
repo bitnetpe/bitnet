@@ -36,7 +36,8 @@ MASTER_SVG = Path(__file__).resolve().parent / 'marca' / 'portun' / 'portun-isot
 
 root = Path(sys.argv[1]).resolve()
 # Archivos de RustDesk que este script cambia: con --desde-etiqueta se restauran antes desde la etiqueta 1.5.5.
-TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/tray.rs', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
+TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/tray.rs', 'libs/portable/src/ui.rs', 'libs/portable/src/main.rs',
+           'libs/portable/Cargo.toml', 'libs/portable/src/res/label.png', 'libs/portable/src/res/spin.gif', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
            'src/server/input_service.rs', 'src/ui_session_interface.rs', 'src/flutter_ffi.rs', 'Cargo.toml',
            'flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart',
            'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/install_page.dart',
