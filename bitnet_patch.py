@@ -608,6 +608,14 @@ template = {
         'hide-server-settings': 'Y', 'hide-proxy-settings': 'Y',  # el servidor no se cambia desde el programa
         'hide-powered-by-me': 'Y',  # sin «Con tecnología de RustDesk»: los avisos legales y la atribución están en Acerca de
     },
+    # Valores de fábrica de Portun: así arranca recién instalado; el usuario puede cambiarlos en Ajustes.
+    'default-settings': {
+        'theme': 'dark',                   # tema de la marca (obsidiana y cobre)
+        'allow-remove-wallpaper': 'Y',     # sin fondo de escritorio durante la sesión: más fluido
+        'enable-lan-discovery': 'N',       # no se anuncia en la red local (la conexión por ID no cambia)
+        'allow-auto-disconnect': 'Y',      # corta las sesiones entrantes inactivas...
+        'auto-disconnect-timeout': '30',   # ...tras 30 minutos
+    },
 }
 wr('res/bitnet-client.json', json.dumps(template, indent=2, ensure_ascii=False) + '\n')
 wr('res/bitnet_config.py', '''"""Rellena res/bitnet-client.json con el servidor de Bitnet (secretos del repositorio). Lo usa la compilación."""
