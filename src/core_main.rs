@@ -177,6 +177,17 @@ pub fn core_main() -> Option<CoreMainAction> {
                 || config::LocalConfig::get_option("pre-elevate-service") == "Y"
                 || (!click_setup && crate::platform::is_elevated(None).unwrap_or(false)));
         crate::portable_service::client::set_quick_support(_is_quick_support);
+        // Portun: el ejecutable de soporte rápido («-qs» en el nombre, sin instalar) muestra solo el ID
+        // y la contraseña para recibir ayuda, sin la parte de conectarse a otros equipos.
+        if !crate::platform::is_installed()
+            && (std::env::args().any(|a| a == "--quick_support")
+                || (args.is_empty() && is_quick_support_exe(&arg_exe)))
+        {
+            config::HARD_SETTINGS
+                .write()
+                .unwrap()
+                .insert("conn-type".to_owned(), "incoming".to_owned());
+        }
     }
     let mut log_name = "".to_owned();
     // Keep portable-service logs under a stable directory name.

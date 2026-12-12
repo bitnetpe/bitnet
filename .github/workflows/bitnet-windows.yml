@@ -499,6 +499,8 @@ jobs:
         shell: bash
         run: |
           mv ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
+          # Soporte rápido: el mismo programa; «-qs-» en el nombre hace que se ejecute sin instalar y solo reciba conexiones.
+          cp ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-qs-${{ env.VERSION }}.exe
           cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
 
       - name: Bitnet - subir instalador

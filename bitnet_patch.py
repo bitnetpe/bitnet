@@ -16,6 +16,8 @@ Qué cambia:
   5. .github/workflows/bitnet-windows.yml: compilación solo de Windows x64, a mano, que publica
      el instalador como «portun-<versión>-x86_64.exe».
   6. PORTUN.md: avisos legales (AGPL-3.0).
+  7-10. Fase 2 (portun_fase2.py): paleta de Portun, pantalla principal nueva (tarjeta con ID y
+     contraseña, QR, cifrado, lema), icono de bandeja con estado y ejecutable de soporte rápido.
 
 Es idempotente: ejecutarlo dos veces no duplica nada. Falla con un mensaje claro si el código
 de RustDesk cambió y algún punto ya no coincide (revisar a mano en ese caso).
@@ -34,7 +36,7 @@ MASTER_SVG = Path(__file__).resolve().parent / 'marca' / 'portun' / 'portun-isot
 
 root = Path(sys.argv[1]).resolve()
 # Archivos de RustDesk que este script cambia: con --desde-etiqueta se restauran antes desde la etiqueta 1.5.5.
-TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
+TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/tray.rs', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
            'src/server/input_service.rs', 'src/ui_session_interface.rs', 'src/flutter_ffi.rs', 'Cargo.toml',
            'flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart',
            'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/install_page.dart',
@@ -593,6 +595,9 @@ once(IP, "              Option(printer, label: 'Install {$appName} Printer'),\n"
 once(IP, "      if (printer.value) args += ' printer';\n",
      "      if (printer.value) args += ' printer';\n      if (rdpdraw.value) args += ' rdpdraw';\n", "args += ' rdpdraw'")
 
+# Fase 2 (paleta, pantalla principal, bandeja con estado, soporte rápido): en portun_fase2.py.
+exec((Path(__file__).resolve().parent / 'portun_fase2.py').read_text(encoding='utf-8'))
+
 print('2. plantilla de configuración y generador')
 template = {
     'app-name': APP_NAME,
@@ -629,7 +634,7 @@ print('  escrito: res/bitnet-client.json, res/bitnet_config.py')
 print('3. iconos (marca/portun/assets, generados desde portun-isotipo.svg con marca/portun/rasterizar.py)')
 if not (ASSETS / 'icon.ico').exists(): sys.exit(f'ERROR: faltan los iconos en {ASSETS}: ejecutar marca/portun/rasterizar.py')
 for src, dsts in (('icon.ico', ('res/icon.ico', 'flutter/windows/runner/resources/app_icon.ico')),
-                  ('tray.ico', ('res/tray-icon.ico',)),
+                  ('tray.ico', ('res/tray-icon.ico',)), ('tray-conectado.ico', ('res/tray-conectado.ico',)),
                   ('portun-1024.png', ('res/icon.png', 'res/mac-icon.png')),
                   ('portun-32.png', ('res/32x32.png',)), ('portun-64.png', ('res/64x64.png',)),
                   ('portun-128.png', ('res/128x128.png',)), ('portun-256.png', ('res/128x128@2x.png',))):
@@ -700,6 +705,8 @@ out.append(f'''      - name: Bitnet - nombre final y huella
         shell: bash
         run: |
           mv ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe
+          # Soporte rápido: el mismo programa; «-qs-» en el nombre hace que se ejecute sin instalar y solo reciba conexiones.
+          cp ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-qs-${{{{ env.VERSION }}}}.exe
           cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
 
       - name: Bitnet - subir instalador
@@ -769,7 +776,7 @@ jobs:
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
           Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET S.A.C."
-          gh release create "${{ steps.files.outputs.tag }}" out/portun-*-x86_64.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+          gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 '''
 wr('.github/workflows/bitnet-release.yml', RELEASE_WF)
 KEEP_WF = {'bitnet-windows.yml', 'bitnet-release.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
