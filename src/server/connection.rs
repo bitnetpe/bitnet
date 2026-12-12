@@ -4193,10 +4193,19 @@ impl Connection<'_> {
                         .lock()
                         .unwrap()
                         .user_auto_adjust_fps(self.inner.id(), fps),
-                    Some(misc::Union::ClientRecordStatus(status)) => video_service::VIDEO_QOS
-                        .lock()
-                        .unwrap()
-                        .user_record(self.inner.id(), status),
+                    Some(misc::Union::ClientRecordStatus(status)) => {
+                        // Portun: rótulo de grabación sobre la pantalla (queda dentro del vídeo).
+                        #[cfg(target_os = "windows")]
+                        if self.authed_conn_type() == Some(AuthConnType::Remote)
+                            && crate::platform::windows::is_win_10_or_greater()
+                        {
+                            crate::whiteboard::portun_recording(self.inner.id, &self.lr.my_name, status);
+                        }
+                        video_service::VIDEO_QOS
+                            .lock()
+                            .unwrap()
+                            .user_record(self.inner.id(), status)
+                    }
                     #[cfg(windows)]
                     Some(misc::Union::SelectedSid(sid)) => {
                         if let Some(current_process_sid) =
@@ -7364,6 +7373,7 @@ mod raii {
             {
                 use crate::whiteboard;
                 whiteboard::unregister_whiteboard(whiteboard::get_key_draw(self.0)); // Portun: pizarra
+                whiteboard::unregister_whiteboard(whiteboard::get_key_rec(self.0)); // Portun: rótulo de grabación
                 whiteboard::unregister_whiteboard(whiteboard::get_key_cursor(self.0));
             }
         }

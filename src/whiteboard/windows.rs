@@ -74,6 +74,7 @@ pub(super) fn create_event_loop() -> ResultType<()> {
     let mut ripples: Vec<Ripple> = Vec::new();
     let mut last_cursors: HashMap<String, Cursor> = HashMap::new();
     let mut strokes: HashMap<String, std::collections::BTreeMap<u32, DrawStroke>> = HashMap::new();
+    let mut labels: std::collections::BTreeMap<String, String> = Default::default(); // Portun: grabación
     let mut resized = final_size.is_none();
 
     event_loop.run(move |event, _, control_flow| {
@@ -179,6 +180,23 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                     }
                 }
 
+                // Portun: rótulos de grabación, abajo a la izquierda (encima de la barra de tareas)
+                if let Some(face) = face.as_ref() {
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(0, 0, 0, 255);
+                    for (i, text) in labels.values().enumerate() {
+                        draw_text(
+                            &mut pixmap,
+                            face,
+                            text,
+                            16.0,
+                            height.get() as f32 - 64.0 - 26.0 * i as f32,
+                            &paint,
+                            16.0f32,
+                        );
+                    }
+                }
+
                 for cursor in last_cursors.values() {
                     let (x, y) = (cursor.x, cursor.y);
                     let size = 1.5f32;
@@ -259,8 +277,15 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 CustomEvent::Stroke(s) => {
                     strokes.entry(k).or_default().insert(s.id, s);
                 }
-                CustomEvent::ClearDraw | CustomEvent::Clear => {
+                CustomEvent::ClearDraw => {
                     strokes.remove(&k);
+                }
+                CustomEvent::Clear => {
+                    strokes.remove(&k);
+                    labels.remove(&k);
+                }
+                CustomEvent::Label(text) => {
+                    labels.insert(k, text);
                 }
             },
             _ => (),

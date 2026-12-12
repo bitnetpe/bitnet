@@ -31,6 +31,8 @@ pub enum CustomEvent {
     // Portun: pizarra
     Stroke(DrawStroke),
     ClearDraw,
+    // Portun: rótulo fijo (grabación en curso)
+    Label(String),
 }
 
 /// Portun: un trazo de la pizarra; pts = [x0, y0, x1, y1, ...] en coordenadas de la pantalla.

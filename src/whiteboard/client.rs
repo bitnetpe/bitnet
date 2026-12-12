@@ -83,6 +83,38 @@ pub fn portun_draw(conn_id: i32, json: &str) {
     update_whiteboard(k, evt);
 }
 
+#[inline]
+pub fn get_key_rec(conn_id: i32) -> String {
+    format!("{}-rec", conn_id)
+}
+
+/// Portun: rótulo «REC» mientras el técnico graba. Se reenvía cada 2 s mientras dure (la capa puede tardar
+/// en arrancar o reiniciarse) y se quita al parar o al cerrar la sesión.
+pub fn portun_recording(conn_id: i32, name: &str, on: bool) {
+    let k = get_key_rec(conn_id);
+    if !on {
+        unregister_whiteboard(k);
+        return;
+    }
+    let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+    let text = format!(
+        "REC · Grabado por {} · {} · Portun",
+        if name.trim().is_empty() { "el técnico" } else { name.trim() },
+        hbb_common::chrono::Local::now().format("%Y-%m-%d %H:%M")
+    );
+    let already = CONNS.read().unwrap().contains_key(&k);
+    register_whiteboard(k.clone());
+    if already {
+        return; // ya hay un hilo reenviando el rótulo
+    }
+    std::thread::spawn(move || {
+        while CONNS.read().unwrap().contains_key(&k) {
+            update_whiteboard(k.clone(), CustomEvent::Label(text.clone()));
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
+}
+
 pub fn register_whiteboard(k: String) {
     std::thread::spawn(|| {
         allow_err!(start_whiteboard_());

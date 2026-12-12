@@ -333,7 +333,7 @@ once(W, """                CustomEvent::Exit => {
                 CustomEvent::ClearDraw | CustomEvent::Clear => {
                     strokes.remove(&k);
                 }
-            },""", 'CustomEvent::ClearDraw | CustomEvent::Clear =>')
+            },""", 'CustomEvent::Stroke(s) =>')
 
 # Ventana del técnico: barra de la pizarra (abajo a la izquierda), trazo local inmediato y envío cada 50 ms.
 once(RP, "                  child: _portunDropTarget(getBodyForDesktop(context)))),",
@@ -533,3 +533,166 @@ class _PortunInkPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 """); print(f'  cambiado: {RP} (pincel)')
+
+print('16. grabaciones: rótulo «REC» sobre la pantalla remota (queda dentro del vídeo) y registro .json junto al archivo')
+# Mientras el técnico graba, el equipo remoto pinta en la capa transparente «REC · Grabado por <técnico> ·
+# fecha · Portun». La capa sale en la imagen capturada, así que el rótulo queda en el vídeo sin recodificar,
+# y el usuario ve que lo están grabando.
+once('src/server/connection.rs', """                    Some(misc::Union::ClientRecordStatus(status)) => video_service::VIDEO_QOS
+                        .lock()
+                        .unwrap()
+                        .user_record(self.inner.id(), status),""",
+     """                    Some(misc::Union::ClientRecordStatus(status)) => {
+                        // Portun: rótulo de grabación sobre la pantalla (queda dentro del vídeo).
+                        #[cfg(target_os = "windows")]
+                        if self.authed_conn_type() == Some(AuthConnType::Remote)
+                            && crate::platform::windows::is_win_10_or_greater()
+                        {
+                            crate::whiteboard::portun_recording(self.inner.id, &self.lr.my_name, status);
+                        }
+                        video_service::VIDEO_QOS
+                            .lock()
+                            .unwrap()
+                            .user_record(self.inner.id(), status)
+                    }""",
+     'crate::whiteboard::portun_recording(self.inner.id')
+once('src/server/connection.rs', """                whiteboard::unregister_whiteboard(whiteboard::get_key_draw(self.0)); // Portun: pizarra""",
+     """                whiteboard::unregister_whiteboard(whiteboard::get_key_draw(self.0)); // Portun: pizarra
+                whiteboard::unregister_whiteboard(whiteboard::get_key_rec(self.0)); // Portun: rótulo de grabación""",
+     'whiteboard::get_key_rec(self.0)')
+once('src/whiteboard/mod.rs', """    Stroke(DrawStroke),
+    ClearDraw,
+}""", """    Stroke(DrawStroke),
+    ClearDraw,
+    // Portun: rótulo fijo (grabación en curso)
+    Label(String),
+}""", 'Label(String),')
+once('src/whiteboard/client.rs', """pub fn register_whiteboard(k: String) {""",
+     """#[inline]
+pub fn get_key_rec(conn_id: i32) -> String {
+    format!("{}-rec", conn_id)
+}
+
+/// Portun: rótulo «REC» mientras el técnico graba. Se reenvía cada 2 s mientras dure (la capa puede tardar
+/// en arrancar o reiniciarse) y se quita al parar o al cerrar la sesión.
+pub fn portun_recording(conn_id: i32, name: &str, on: bool) {
+    let k = get_key_rec(conn_id);
+    if !on {
+        unregister_whiteboard(k);
+        return;
+    }
+    let name: String = name.chars().filter(|c| !c.is_control()).take(40).collect();
+    let text = format!(
+        "REC · Grabado por {} · {} · Portun",
+        if name.trim().is_empty() { "el técnico" } else { name.trim() },
+        hbb_common::chrono::Local::now().format("%Y-%m-%d %H:%M")
+    );
+    let already = CONNS.read().unwrap().contains_key(&k);
+    register_whiteboard(k.clone());
+    if already {
+        return; // ya hay un hilo reenviando el rótulo
+    }
+    std::thread::spawn(move || {
+        while CONNS.read().unwrap().contains_key(&k) {
+            update_whiteboard(k.clone(), CustomEvent::Label(text.clone()));
+            std::thread::sleep(std::time::Duration::from_secs(2));
+        }
+    });
+}
+
+pub fn register_whiteboard(k: String) {""", 'pub fn portun_recording(conn_id: i32, name: &str, on: bool)')
+once(W, """    let mut strokes: HashMap<String, std::collections::BTreeMap<u32, DrawStroke>> = HashMap::new();""",
+     """    let mut strokes: HashMap<String, std::collections::BTreeMap<u32, DrawStroke>> = HashMap::new();
+    let mut labels: std::collections::BTreeMap<String, String> = Default::default(); // Portun: grabación""",
+     'let mut labels: std::collections::BTreeMap<String, String>')
+once(W, """                for cursor in last_cursors.values() {""",
+     """                // Portun: rótulos de grabación, abajo a la izquierda (encima de la barra de tareas)
+                if let Some(face) = face.as_ref() {
+                    let mut paint = Paint::default();
+                    paint.set_color_rgba8(0, 0, 0, 255);
+                    for (i, text) in labels.values().enumerate() {
+                        draw_text(
+                            &mut pixmap,
+                            face,
+                            text,
+                            16.0,
+                            height.get() as f32 - 64.0 - 26.0 * i as f32,
+                            &paint,
+                            16.0f32,
+                        );
+                    }
+                }
+
+                for cursor in last_cursors.values() {""", '// Portun: rótulos de grabación')
+once(W, """                CustomEvent::ClearDraw | CustomEvent::Clear => {
+                    strokes.remove(&k);
+                }""", """                CustomEvent::ClearDraw => {
+                    strokes.remove(&k);
+                }
+                CustomEvent::Clear => {
+                    strokes.remove(&k);
+                    labels.remove(&k);
+                }
+                CustomEvent::Label(text) => {
+                    labels.insert(k, text);
+                }""", 'CustomEvent::Label(text) =>')
+
+# Registro junto a cada grabación guardada: <archivo>.json con equipo, inicio, fin, duración y huella SHA-256.
+R = 'libs/scrap/src/common/record.rs'
+once(R, """#[derive(Debug, Clone)]
+pub struct RecorderContext {""", """/// Portun: registro de la grabación (<archivo>.json): equipo, sentido, inicio, fin, duración y huella SHA-256
+/// del vídeo, para poder comprobar más tarde que no se ha tocado.
+fn portun_record_log(ctx: &RecorderContext, ctx2: &RecorderContext2, start: Instant) {
+    use hbb_common::sha2::{Digest, Sha256};
+    let secs = start.elapsed().as_secs();
+    let end = chrono::Local::now();
+    let begin = end - chrono::Duration::seconds(secs as i64);
+    let sha256 = std::fs::File::open(&ctx2.filename)
+        .and_then(|mut f| {
+            let mut h = Sha256::new();
+            io::copy(&mut f, &mut h)?;
+            Ok(h.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>())
+        })
+        .unwrap_or_default();
+    let log = hbb_common::serde_json::json!({
+        "app": "Portun",
+        "sentido": if ctx.server { "entrante" } else { "saliente" },
+        "equipo": ctx.id,
+        "pantalla": ctx.display_idx,
+        "usuario_windows": std::env::var("USERNAME").unwrap_or_default(),
+        "archivo": PathBuf::from(&ctx2.filename).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
+        "inicio": begin.to_rfc3339(),
+        "fin": end.to_rfc3339(),
+        "duracion_s": secs,
+        "sha256": sha256,
+    });
+    if let Ok(s) = hbb_common::serde_json::to_string_pretty(&log) {
+        std::fs::write(format!("{}.json", ctx2.filename), s).ok();
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct RecorderContext {""", 'fn portun_record_log(')
+once(R, """        let _ = std::mem::replace(&mut self.webm, None).map_or(false, |webm| webm.finalize(None));
+        let mut state = RecordState::WriteTail;
+        if !self.written || self.start.elapsed().as_secs() < MIN_SECS {
+            std::fs::remove_file(&self.ctx2.filename).ok();
+            state = RecordState::RemoveFile;
+        }""", """        let _ = std::mem::replace(&mut self.webm, None).map_or(false, |webm| webm.finalize(None));
+        let mut state = RecordState::WriteTail;
+        if !self.written || self.start.elapsed().as_secs() < MIN_SECS {
+            std::fs::remove_file(&self.ctx2.filename).ok();
+            state = RecordState::RemoveFile;
+        } else {
+            portun_record_log(&self.ctx, &self.ctx2, self.start); // Portun
+        }""", 'portun_record_log(&self.ctx, &self.ctx2, self.start); // Portun\n        }\n        self.ctx.tx.as_ref().map(|tx| tx.send(state));\n    }\n}\n\n#[cfg(feature = "hwcodec")]\nstruct')
+once(R, """            self.muxer = None;
+            std::fs::remove_file(&self.ctx2.filename).ok();
+            state = RecordState::RemoveFile;
+        }""", """            self.muxer = None;
+            std::fs::remove_file(&self.ctx2.filename).ok();
+            state = RecordState::RemoveFile;
+        } else {
+            self.muxer = None; // Portun: cerrar el archivo antes de calcular su huella
+            portun_record_log(&self.ctx, &self.ctx2, self.start);
+        }""", 'self.muxer = None; // Portun: cerrar el archivo')
