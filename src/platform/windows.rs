@@ -1804,11 +1804,33 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         Some(reg_value_desktop_shortcuts),
         Some(reg_value_printer),
     );
+    // Bitnet: casilla del instalador «RDP minimizado».
+    let rdp_keep_drawing = if options.contains("rdpdraw") {
+        "reg add \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2\r\nreg add \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2"
+    } else {
+        ""
+    };
     let after_install = native_after_install_commands(
-        format!("{after_install}\r\n{install_remote_printer}"),
+        format!("{after_install}\r\n{install_remote_printer}\r\n{rdp_keep_drawing}"),
         &exe,
         true,
     )?;
+    // Portun: quitar la instalación con el nombre anterior (su propio desinstalador).
+    let mut remove_old = String::new();
+    for old in crate::common::PORTUN_OLD_APP_NAMES {
+        if old.eq_ignore_ascii_case(&app_name) {
+            continue;
+        }
+        let mut old_path = get_reg_of(&get_subkey(old, false), "InstallLocation");
+        if old_path.is_empty() {
+            old_path = format!("{}\\{}", std::env::var("ProgramFiles").unwrap_or("C:\\Program Files".to_owned()), old);
+        }
+        let old_exe = format!("{}\\{}.exe", old_path.trim_end_matches('\\'), old);
+        if std::path::Path::new(&old_exe).exists() && validate_install_value(&old_exe).is_ok() {
+            log::info!("Portun: se quitará la instalación anterior {old_exe}");
+            remove_old.push_str(&format!("start \"\" /wait \"{old_exe}\" --uninstall\r\n"));
+        }
+    }
     // Remember to check if `update_me` need to be changed if changing the `cmds`.
     // No need to merge the existing dup code, because the code in these two functions are too critical.
     // New code should be written in a common function.
@@ -1816,8 +1838,10 @@ copy /Y \"{tmp_path}\\{app_name} Tray.lnk\" \"%PROGRAMDATA%\\Microsoft\\Windows\
         "
 {uninstall_str}
 chcp 65001
+{remove_old}
 md \"{path}\"
 {copy_exe}
+{rename_exe}
 reg add {subkey} /f
 reg add {subkey} /f /v DisplayIcon /t REG_SZ /d \"{display_icon}\"
 reg add {subkey} /f /v DisplayName /t REG_SZ /d \"{app_name}\"
@@ -1849,6 +1873,7 @@ copy /Y \"{tmp_path}\\Uninstall {app_name}.lnk\" \"{path}\\\"
         sleep = if debug { "timeout 300" } else { "" },
         dels = if debug { "" } else { &dels },
         copy_exe = copy_exe_cmd(&src_exe, &exe, &path)?,
+        rename_exe = rename_exe_cmd(&src_exe, &path)?,
         import_config = get_import_config(&exe),
     );
     run_cmds(
@@ -1894,6 +1919,8 @@ fn get_before_uninstall(kill_self: bool) -> ResultType<String> {
     taskkill /F /IM {app_name}.exe{filter}
     reg delete HKEY_CLASSES_ROOT\\.{ext} /f
     reg delete HKEY_CLASSES_ROOT\\{ext} /f
+    reg delete \"HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized
+    reg delete \"HKEY_LOCAL_MACHINE\\Software\\WOW6432Node\\Microsoft\\Terminal Server Client\" /f /v RemoteDesktop_SuppressWhenMinimized
     netsh advfirewall firewall delete rule name=\"{app_name} Service\"
     ",
         broker_exe = WIN_TOPMOST_INJECTED_PROCESS_EXE,
@@ -4244,7 +4271,7 @@ pub fn message_box(text: &str) {
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();
-    let caption = "RustDesk Output"
+    let caption = format!("{} - mensaje", crate::get_app_name())
         .encode_utf16()
         .chain(std::iter::once(0))
         .collect::<Vec<u16>>();

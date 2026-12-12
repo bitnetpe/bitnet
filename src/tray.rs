@@ -61,6 +61,16 @@ fn make_tray() -> hbb_common::ResultType<()> {
     let icon = tray_icon::Icon::from_rgba(icon_rgba, icon_width, icon_height)
         .context("Failed to open icon")?;
 
+    // Portun: icono con el punto verde (#14B8A6) mientras hay alguien conectado a este equipo.
+    #[cfg(windows)]
+    let portun_icon_connected = image::load_from_memory(include_bytes!("../res/tray-conectado.ico"))
+        .ok()
+        .and_then(|i| {
+            let i = i.into_rgba8();
+            let (w, h) = i.dimensions();
+            tray_icon::Icon::from_rgba(i.into_raw(), w, h).ok()
+        });
+
     let mut event_loop = EventLoopBuilder::new().build();
 
     let tray_menu = Menu::new();
@@ -250,11 +260,17 @@ fn make_tray() -> hbb_common::ResultType<()> {
         if let Ok(data) = ipc_receiver.try_recv() {
             match data {
                 Data::ControlledSessionCount(count) => {
-                    _tray_icon
-                        .lock()
-                        .unwrap()
-                        .as_mut()
-                        .map(|t| t.set_tooltip(Some(tooltip(count))));
+                    if let Some(t) = _tray_icon.lock().unwrap().as_mut() {
+                        let _ = t.set_tooltip(Some(tooltip(count)));
+                        let next = if count > 0 {
+                            portun_icon_connected.clone()
+                        } else {
+                            Some(icon.clone())
+                        };
+                        if next.is_some() {
+                            let _ = t.set_icon(next);
+                        }
+                    }
                 }
                 _ => {}
             }
