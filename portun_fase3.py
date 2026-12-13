@@ -153,6 +153,20 @@ once(FM, """    WidgetsBinding.instance.addObserver(this);
   void dispose() {
     _portunDropTimer?.cancel();""",
      'void _portunCheckDrop()')
+# Las ventanas de sesión (desktop_multi_window) solo registran unos pocos plugins: sin esto DropTarget no recibe
+# nada en Windows, ni en la sesión remota ni en la ventana de transferencia.
+FW = 'flutter/windows/runner/flutter_window.cpp'
+once(FW, "#include <texture_rgba_renderer/texture_rgba_renderer_plugin_c_api.h>\n",
+     "#include <texture_rgba_renderer/texture_rgba_renderer_plugin_c_api.h>\n#include <desktop_drop/desktop_drop_plugin.h>\n",
+     '#include <desktop_drop/desktop_drop_plugin.h>')
+once(FW, """    FlutterGpuTextureRendererPluginCApiRegisterWithRegistrar(
+        registry->GetRegistrarForPlugin("FlutterGpuTextureRendererPluginCApi"));
+  });""", """    FlutterGpuTextureRendererPluginCApiRegisterWithRegistrar(
+        registry->GetRegistrarForPlugin("FlutterGpuTextureRendererPluginCApi"));
+    // Portun: soltar archivos en las ventanas de sesión
+    DesktopDropPluginRegisterWithRegistrar(
+        registry->GetRegistrarForPlugin("DesktopDropPlugin"));
+  });""", 'Portun: soltar archivos en las ventanas de sesión')
 
 print('15. pizarra: el técnico dibuja sobre la pantalla del usuario (protocolo, servidor, capa transparente, ventana)')
 # Protocolo: un campo nuevo en Misc con el trazo en JSON. Los clientes que no lo conocen lo ignoran.

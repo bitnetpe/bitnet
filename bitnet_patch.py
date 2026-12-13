@@ -43,7 +43,7 @@ TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/tray.rs', 'src/server/conne
            'flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart',
            'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/remote_page.dart', 'flutter/lib/desktop/pages/file_manager_page.dart', 'flutter/lib/desktop/pages/terminal_page.dart', 'flutter/lib/common/widgets/chat_page.dart', 'flutter/lib/desktop/pages/install_page.dart',
            'flutter/lib/desktop/pages/connection_page.dart', 'flutter/lib/mobile/pages/connection_page.dart',
-           'flutter/lib/mobile/pages/settings_page.dart', 'flutter/windows/runner/Runner.rc',
+           'flutter/lib/mobile/pages/settings_page.dart', 'flutter/windows/runner/Runner.rc', 'flutter/windows/runner/flutter_window.cpp',
            'flutter/windows/runner/resources/app_icon.ico', 'flutter/assets/icon.svg', 'res/icon.ico', 'res/tray-icon.ico',
            'res/icon.png', 'res/mac-icon.png', 'res/32x32.png', 'res/64x64.png', 'res/128x128.png', 'res/128x128@2x.png',
            '.github/workflows/flutter-build.yml']
