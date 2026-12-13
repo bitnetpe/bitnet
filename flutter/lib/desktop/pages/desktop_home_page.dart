@@ -5,6 +5,8 @@ import 'dart:convert';
 import 'package:auto_size_text/auto_size_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/animated_rotation_widget.dart';
 import 'package:flutter_hbb/common/widgets/custom_password.dart';
@@ -24,6 +26,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
+import '../../common/widgets/portun_cobrand.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -80,18 +83,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final isOutgoingOnly = bind.isOutgoingOnly();
     final children = <Widget>[
       if (!isOutgoingOnly) buildPresetPasswordWarning(),
-      if (bind.isCustomClient())
-        Align(
-          alignment: Alignment.center,
-          child: loadPowered(context),
-        ),
-      Align(
-        alignment: Alignment.center,
-        child: loadLogo(),
-      ),
+      _portunHeader(context),
+      const PortunBrandBanner(), // Portun: marca del cliente en el soporte rápido
       buildTip(context),
-      if (!isOutgoingOnly) buildIDBoard(context),
-      if (!isOutgoingOnly) buildPasswordBoard(context),
+      if (!isOutgoingOnly) _portunIdCard(context),
       FutureBuilder<Widget>(
         future: Future.value(
             Obx(() => buildHelpCards(stateGlobal.updateUrl.value))),
@@ -142,7 +137,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                     children: children,
                   ),
                 ),
-                Expanded(child: Container())
+                Expanded(child: Container()),
+                _portunTagline(context, isOutgoingOnly),
               ],
             ),
             if (isOutgoingOnly)
@@ -178,6 +174,148 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
+  // Portun: textos de la pantalla principal (en español, o en inglés si la interfaz no está en español).
+  String _pt(String es, String en) {
+    var l = bind.mainGetLocalOption(key: 'lang');
+    if (l.isEmpty || l == 'default') l = Platform.localeName;
+    return l.toLowerCase().startsWith('es') ? es : en;
+  }
+
+  bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  Widget _portunHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, right: 16, top: 18),
+      child: Row(children: [
+        SvgPicture.asset('assets/icon.svg', width: 30, height: 30),
+        const SizedBox(width: 10),
+        Text('Portun',
+            style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+                color: Theme.of(context).textTheme.titleLarge?.color)),
+      ]),
+    );
+  }
+
+  Widget _portunIdCard(BuildContext context) {
+    final line = _isDark(context) ? const Color(0xFF262D37) : const Color(0xFFE2DCCF);
+    return Container(
+      margin: const EdgeInsets.only(left: 12, right: 10, top: 6, bottom: 4),
+      decoration: BoxDecoration(
+        color: _isDark(context) ? const Color(0xFF0E1116) : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: line),
+      ),
+      child: Column(children: [
+        buildIDBoard(context),
+        Divider(height: 1, indent: 14, endIndent: 14, color: line),
+        buildPasswordBoard(context),
+        _portunE2E(context),
+      ]),
+    );
+  }
+
+  Widget _portunE2E(BuildContext context) {
+    // Verde puerto: #14B8A6 sobre obsidiana (7,6:1), #0F766E sobre blanco.
+    final c = _isDark(context) ? const Color(0xFF14B8A6) : const Color(0xFF0F766E);
+    return Padding(
+      padding: const EdgeInsets.only(left: 14, right: 10, bottom: 12),
+      child: Row(children: [
+        Icon(Icons.lock_outline, size: 14, color: c),
+        const SizedBox(width: 6),
+        Expanded(
+            child: Text(_pt('Cifrado de extremo a extremo', 'End-to-end encrypted'),
+                style: TextStyle(fontSize: 12, color: c))),
+      ]),
+    );
+  }
+
+  Widget _portunTagline(BuildContext context, bool isOutgoingOnly) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 8, 16, isOutgoingOnly ? 38 : 14),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+            _pt('Tus llaves. Tus servidores. Tu control.',
+                'Your keys. Your servers. Your control.'),
+            style: TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: _isDark(context)
+                    ? const Color(0xFFA3ABB6)
+                    : const Color(0xFF5B6472))),
+      ),
+    );
+  }
+
+  Widget _portunQrButton(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    return InkWell(
+      borderRadius: BorderRadius.circular(15),
+      onTap: _portunShowQr,
+      child: Tooltip(
+        message: _pt('Código QR para conectar', 'QR code to connect'),
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Icon(Icons.qr_code_2, size: 20, color: textColor?.withOpacity(0.5)),
+        ),
+      ),
+    );
+  }
+
+  // QR con el enlace al cliente web de la consola (el técnico lo escanea con el móvil); sin
+  // consola configurada, solo el ID.
+  void _portunShowQr() async {
+    final id = gFFI.serverModel.serverId.text.replaceAll(' ', '');
+    if (id.isEmpty) return;
+    var api = (await bind.mainGetApiServer()).trim();
+    while (api.endsWith('/')) {
+      api = api.substring(0, api.length - 1);
+    }
+    final web = api.startsWith('http');
+    final data = web
+        ? '$api/web/index.html?${Uri(queryParameters: {'id': id}).query}'
+        : id;
+    gFFI.dialogManager.show((setState, close, context) => CustomAlertDialog(
+          title: Text(_pt('Escanea para conectar', 'Scan to connect')),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(12),
+              child: QrImageView(
+                data: data,
+                version: QrVersions.auto,
+                size: 200,
+                backgroundColor: Colors.white,
+                eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square, color: Color(0xFF0E1116)),
+                dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Color(0xFF0E1116)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            SelectableText('ID $id',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            if (web)
+              SizedBox(
+                width: 240,
+                child: Text(
+                    _pt('Abre el cliente web de Portun con este ID. Quien lo escanee debe tener sesión en la consola.',
+                        'Opens the Portun web client with this ID. Whoever scans it must be signed in to the console.'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12)),
+              ).marginOnly(top: 6),
+          ]),
+          actions: [dialogButton('Close', onPressed: close)],
+          onCancel: close,
+          onSubmit: close,
+        ));
+  }
+
   buildRightPane(BuildContext context) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
@@ -188,16 +326,13 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   buildIDBoard(BuildContext context) {
     final model = gFFI.serverModel;
     return Container(
-      margin: const EdgeInsets.only(left: 20, right: 11),
-      height: 57,
+      margin: const EdgeInsets.only(left: 14, right: 6, top: 6),
+      height: 62,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Container(
-            width: 2,
-            decoration: const BoxDecoration(color: MyTheme.accent),
-          ).marginOnly(top: 5),
+          const SizedBox(width: 0), // Portun: sin barra lateral
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(left: 7),
@@ -220,7 +355,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ?.color
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
-                        buildPopupMenu(context)
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          _portunQrButton(context),
+                          buildPopupMenu(context),
+                        ]),
                       ],
                     ),
                   ),
@@ -236,10 +374,16 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         readOnly: true,
                         decoration: InputDecoration(
                           border: InputBorder.none,
+                          filled: false, // Portun: sin fondo dentro de la tarjeta
                           contentPadding: EdgeInsets.only(top: 10, bottom: 10),
                         ),
                         style: TextStyle(
                           fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.2,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? const Color(0xFFC8743A) // Portun: cobre claro (5,4:1 sobre obsidiana)
+                              : MyTheme.accent,
                         ),
                       ).workaroundFreezeLinuxMint(),
                     ),
@@ -295,16 +439,12 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final showOneTime = model.approveMode != 'click' &&
         model.verificationMethod != kUsePermanentPassword;
     return Container(
-      margin: EdgeInsets.only(left: 20.0, right: 16, top: 13, bottom: 13),
+      margin: EdgeInsets.only(left: 14.0, right: 8, top: 2, bottom: 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Container(
-            width: 2,
-            height: 52,
-            decoration: BoxDecoration(color: MyTheme.accent),
-          ),
+          const SizedBox(width: 0, height: 52), // Portun: sin barra lateral
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(left: 7),
@@ -333,6 +473,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                             readOnly: true,
                             decoration: InputDecoration(
                               border: InputBorder.none,
+                              filled: false, // Portun: sin fondo dentro de la tarjeta
                               contentPadding:
                                   EdgeInsets.only(top: 14, bottom: 10),
                             ),
@@ -377,6 +518,27 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ),
                     ],
                   ),
+                  // Portun: accesos visibles a la contraseña fija y a los ajustes
+                  if (!bind.isDisableSettings())
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      OutlinedButton.icon(
+                        onPressed: () => setPasswordDialog(),
+                        icon: const Icon(Icons.lock_outline, size: 16),
+                        label: Text(_pt('Fijar contraseña', 'Set password')),
+                        style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => DesktopSettingPage.switch2page(
+                            SettingsTabKey.general),
+                        icon: const Icon(Icons.settings_outlined, size: 16),
+                        label: Text(_pt('Ajustes', 'Settings')),
+                        style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      ),
+                    ]).marginOnly(bottom: 4),
                 ],
               ),
             ),
@@ -446,7 +608,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       final isToUpdate = (isWindows || isMacOS) && bind.mainIsInstalled();
       String btnText = isToUpdate ? 'Update' : 'Download';
       GestureTapCallback onPressed = () async {
-        final Uri url = Uri.parse('https://rustdesk.com/download');
+        final Uri url = Uri.parse('https://portun.net');
         await launchUrl(url);
       };
       if (isToUpdate) {
@@ -629,8 +791,8 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
                 colors: [
-                  Color.fromARGB(255, 226, 66, 188),
-                  Color.fromARGB(255, 244, 114, 124),
+                  Color(0xFF0E1116), // Portun: obsidiana
+                  Color(0xFF7A4119), // Portun: cobre oscuro
                 ],
               )),
               padding: EdgeInsets.all(20),
@@ -716,6 +878,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    portunStartRecordingCleanup(); // Portun
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();

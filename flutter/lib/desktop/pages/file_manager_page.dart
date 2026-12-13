@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -90,6 +91,7 @@ class _FileManagerPageState extends State<FileManagerPage>
   final _uniqueKey = UniqueKey();
 
   late FFI _ffi;
+  Timer? _portunDropTimer; // Portun: archivos soltados en la pantalla remota
 
   FileModel get model => _ffi.fileModel;
   JobController get jobController => model.jobController;
@@ -121,10 +123,85 @@ class _FileManagerPageState extends State<FileManagerPage>
       widget.tabController?.onSelected?.call(widget.id);
     });
     WidgetsBinding.instance.addObserver(this);
+    _portunDropTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _portunCheckDrop();
+      _portunCheckAutoClose();
+    });
+  }
+
+  // Portun: sube los archivos soltados sobre la sesión remota de este equipo a la carpeta remota abierta.
+  Future<void> _portunCheckDrop() async {
+    final key = 'portun-drop-${widget.id}';
+    final raw = bind.mainGetLocalOption(key: key);
+    if (raw.isEmpty) return;
+    var remoteDir = model.remoteController.directory.value.path;
+    if (remoteDir.isEmpty) return; // aún conectando: se reintenta en un segundo
+    bind.mainSetLocalOption(key: key, value: '');
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final t = (m['t'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - t > 120000) return;
+      final items = SelectedItems(isLocal: true); // desde este equipo hacia el remoto
+      var n = 0;
+      for (final p in (m['paths'] as List).cast<String>()) {
+        final isDir = FileSystemEntity.isDirectorySync(p);
+        final f = File(p);
+        if (!isDir && !f.existsSync()) continue;
+        items.add(Entry()
+          ..path = p
+          ..name = p.split(RegExp(r'[\\/]')).last
+          ..entryType = isDir ? 0 : 4
+          ..size = isDir ? 0 : f.lengthSync());
+        n++;
+      }
+      if (n == 0) return;
+      // Al Escritorio del usuario remoto, salvo que el técnico ya haya entrado en otra carpeta.
+      final rc = model.remoteController;
+      final home = rc.homePath;
+      String norm(String p) => PathUtil.posixContext
+          .normalize(p.replaceAll('\\', '/'))
+          .toLowerCase();
+      if (home.isNotEmpty && norm(remoteDir) == norm(home)) {
+        final desk = PathUtil.join(home, 'Desktop', rc.options.value.isWindows);
+        if (await rc.openDirectory(desk)) {
+          remoteDir = rc.directory.value.path;
+        }
+      }
+      model.localController
+          .sendFiles(items, model.remoteController.directoryData());
+      if (portunDropHidden) {
+        _portunAuto = {'n': n, 'dir': remoteDir, 't': DateTime.now().millisecondsSinceEpoch};
+      } else {
+        showToast(portunT('Enviando $n elemento(s) a $remoteDir',
+            'Sending $n item(s) to $remoteDir'));
+      }
+    } catch (e) {
+      debugPrint('portun-drop: $e');
+    }
+  }
+
+  // Portun: ventana oculta abierta para un envío: al terminar, avisa a la sesión y cierra la pestaña.
+  Map<String, dynamic>? _portunAuto;
+  void _portunCheckAutoClose() {
+    final a = _portunAuto;
+    if (a == null) return;
+    final jobs = model.jobController.jobTable;
+    final waited = DateTime.now().millisecondsSinceEpoch - (a['t'] as int);
+    final finished = jobs.isNotEmpty &&
+        jobs.every((j) => j.state == JobState.done || j.state == JobState.error);
+    if (!finished && !(jobs.isEmpty && waited > 30000)) return;
+    _portunAuto = null;
+    final errors = jobs.where((j) => j.state == JobState.error).length;
+    bind.mainSetLocalOption(
+        key: 'portun-drop-result-${widget.id}',
+        value: jsonEncode({'n': a['n'], 'dir': a['dir'], 'errors': errors}));
+    portunDropHidden = false;
+    widget.tabController?.closeBy(widget.id);
   }
 
   @override
   void dispose() {
+    _portunDropTimer?.cancel();
     model.close().whenComplete(() {
       _ffi.close();
       _ffi.dialogManager.dismissAll();

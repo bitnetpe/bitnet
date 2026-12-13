@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory, File; // Portun
 import 'dart:convert';
 import 'dart:math';
 
@@ -48,6 +49,9 @@ import 'package:flutter_hbb/native/common.dart'
 import 'package:flutter_hbb/utils/http_service.dart' as http;
 
 final globalKey = GlobalKey<NavigatorState>();
+
+/// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).
+bool portunDropHidden = false;
 final navigationBarKey = GlobalKey();
 
 final isAndroid = isAndroid_;
@@ -174,7 +178,7 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
     drag_indicator: Colors.grey[800],
     shadow: Colors.black,
     errorBannerBg: Color(0xFFFDEEEB),
-    me: Colors.green,
+    me: Color(0xFF0F766E),
     toastBg: Colors.black.withOpacity(0.6),
     toastText: Colors.white,
     divider: Colors.black38,
@@ -188,7 +192,7 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
     drag_indicator: Colors.grey,
     shadow: Colors.grey,
     errorBannerBg: Color(0xFF470F2D),
-    me: Colors.greenAccent,
+    me: Color(0xFF14B8A6),
     toastBg: Colors.white.withOpacity(0.6),
     toastText: Colors.black,
     divider: Colors.white38,
@@ -245,20 +249,29 @@ class ColorThemeExtension extends ThemeExtension<ColorThemeExtension> {
   }
 }
 
+/// Portun: textos propios (en español, o en inglés si la interfaz no está en español).
+String portunT(String es, String en) {
+  var l = bind.mainGetLocalOption(key: 'lang');
+  if (l.isEmpty || l == 'default') {
+    l = WidgetsBinding.instance.platformDispatcher.locale.languageCode; // también en web
+  }
+  return l.toLowerCase().startsWith('es') ? es : en;
+}
+
 class MyTheme {
   MyTheme._();
 
-  static const Color grayBg = Color(0xFFEFEFF2);
-  static const Color accent = Color(0xFF0071FF);
-  static const Color accent50 = Color(0x770071FF);
-  static const Color accent80 = Color(0xAA0071FF);
+  static const Color grayBg = Color(0xFFF4F1EA); // Portun: marfil
+  static const Color accent = Color(0xFFA35722); // Portun: cobre
+  static const Color accent50 = Color(0x77A35722);
+  static const Color accent80 = Color(0xAAA35722);
   static const Color canvasColor = Color(0xFF212121);
   static const Color border = Color(0xFFCCCCCC);
-  static const Color idColor = Color(0xFF00B6F0);
+  static const Color idColor = Color(0xFFB8652A);
   static const Color darkGray = Color.fromARGB(255, 148, 148, 148);
-  static const Color cmIdColor = Color(0xFF21790B);
+  static const Color cmIdColor = Color(0xFF0F766E); // Portun: verde puerto
   static const Color dark = Colors.black87;
-  static const Color button = Color(0xFF2C8CFF);
+  static const Color button = Color(0xFFA35722);
   static const Color hoverBorder = Color(0xFF999999);
 
   // ListTile
@@ -452,7 +465,7 @@ class MyTheme {
         style:
             MenuStyle(backgroundColor: MaterialStatePropertyAll(Colors.white))),
     colorScheme: ColorScheme.light(
-        primary: Colors.blue, secondary: accent, background: grayBg),
+        primary: accent, secondary: accent, background: grayBg),
     popupMenuTheme: PopupMenuThemeData(
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -471,9 +484,9 @@ class MyTheme {
   static ThemeData darkTheme = ThemeData(
     useMaterial3: false,
     brightness: Brightness.dark,
-    hoverColor: Color.fromARGB(255, 45, 46, 53),
-    scaffoldBackgroundColor: Color(0xFF18191E),
-    dialogBackgroundColor: Color(0xFF18191E),
+    hoverColor: Color(0xFF1F2630),
+    scaffoldBackgroundColor: Color(0xFF0E1116),
+    dialogBackgroundColor: Color(0xFF0E1116),
     appBarTheme: AppBarTheme(
       shadowColor: Colors.transparent,
     ),
@@ -483,14 +496,14 @@ class MyTheme {
         borderRadius: BorderRadius.circular(18.0),
         side: BorderSide(
           width: 1,
-          color: Color(0xFF24252B),
+          color: Color(0xFF161B22),
         ),
       ),
     ),
     scrollbarTheme: scrollbarThemeDark,
     inputDecorationTheme: (isDesktop || isWebDesktop)
         ? InputDecorationTheme(
-            fillColor: Color(0xFF24252B),
+            fillColor: Color(0xFF161B22),
             filled: true,
             isDense: true,
             border: OutlineInputBorder(
@@ -509,7 +522,7 @@ class MyTheme {
         color: accent80,
       ),
     ),
-    cardColor: Color(0xFF24252B),
+    cardColor: Color(0xFF161B22),
     visualDensity: VisualDensity.adaptivePlatformDensity,
     tabBarTheme: const TabBarTheme(
       labelColor: Colors.white70,
@@ -543,7 +556,7 @@ class MyTheme {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        backgroundColor: Color(0xFF24252B),
+        backgroundColor: Color(0xFF161B22),
         side: BorderSide(color: Colors.white12, width: 0.5),
         disabledForegroundColor: Colors.white70,
         foregroundColor: Colors.white70,
@@ -562,7 +575,7 @@ class MyTheme {
     colorScheme: ColorScheme.dark(
       primary: Colors.blue,
       secondary: accent,
-      background: Color(0xFF24252B),
+      background: Color(0xFF161B22),
     ),
     popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(
@@ -3778,7 +3791,7 @@ Widget loadPowered(BuildContext context) {
     cursor: SystemMouseCursors.click,
     child: GestureDetector(
       onTap: () {
-        launchUrl(Uri.parse('https://rustdesk.com'));
+        launchUrl(Uri.parse('https://portun.net'));
       },
       child: Opacity(
           opacity: 0.5,
@@ -4334,4 +4347,49 @@ Widget? buildAvatarWidget({
       errorBuilder: (_, __, ___) => fallback ?? SizedBox.shrink(),
     ),
   );
+}
+
+/// Portun: borra las grabaciones (y su registro .json) más antiguas que los días elegidos en Ajustes → General →
+/// Grabación. Solo archivos de vídeo y .json, sin entrar en subcarpetas; lo que no se pueda borrar se deja.
+Timer? _portunRecCleanTimer;
+void portunStartRecordingCleanup() {
+  if (_portunRecCleanTimer != null) return;
+  portunCleanRecordings();
+  _portunRecCleanTimer =
+      Timer.periodic(const Duration(hours: 6), (_) => portunCleanRecordings());
+}
+
+Future<void> portunCleanRecordings() async {
+  final days =
+      int.tryParse(bind.mainGetLocalOption(key: 'portun-rec-retention-days')) ?? 0;
+  if (days <= 0) return;
+  final limit = DateTime.now().subtract(Duration(days: days));
+  final dirs = <String>{bind.mainVideoSaveDirectory(root: false)};
+  if (isWindows && bind.mainIsInstalled()) {
+    dirs.add(bind.mainVideoSaveDirectory(root: true));
+  }
+  var n = 0;
+  for (final d in dirs) {
+    try {
+      final dir = Directory(d);
+      if (d.isEmpty || !await dir.exists()) continue;
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is! File) continue;
+        final name = e.path.toLowerCase();
+        if (!(name.endsWith('.webm') ||
+            name.endsWith('.mp4') ||
+            name.endsWith('.mkv') ||
+            name.endsWith('.json'))) continue;
+        try {
+          if ((await e.lastModified()).isBefore(limit)) {
+            await e.delete();
+            n++;
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('portun-rec-clean: $e');
+    }
+  }
+  if (n > 0) debugPrint('portun-rec-clean: $n archivo(s) borrados');
 }

@@ -33,6 +33,7 @@ fn app_dir_name(exe: &str) -> String {
         .file_stem()
         .and_then(|stem| stem.to_str())
         .map(|stem| stem.trim().to_lowercase())
+        .map(|stem| if stem == "rustdesk" { "portun".to_owned() } else { stem }) // Portun
         .filter(|stem| !stem.is_empty())
         .unwrap_or_else(|| APP_PREFIX.to_owned())
 }
