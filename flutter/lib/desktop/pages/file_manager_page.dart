@@ -128,11 +128,11 @@ class _FileManagerPageState extends State<FileManagerPage>
   }
 
   // Portun: sube los archivos soltados sobre la sesión remota de este equipo a la carpeta remota abierta.
-  void _portunCheckDrop() {
+  Future<void> _portunCheckDrop() async {
     final key = 'portun-drop-${widget.id}';
     final raw = bind.mainGetLocalOption(key: key);
     if (raw.isEmpty) return;
-    final remoteDir = model.remoteController.directory.value.path;
+    var remoteDir = model.remoteController.directory.value.path;
     if (remoteDir.isEmpty) return; // aún conectando: se reintenta en un segundo
     bind.mainSetLocalOption(key: key, value: '');
     try {
@@ -153,6 +153,18 @@ class _FileManagerPageState extends State<FileManagerPage>
         n++;
       }
       if (n == 0) return;
+      // Al Escritorio del usuario remoto, salvo que el técnico ya haya entrado en otra carpeta.
+      final rc = model.remoteController;
+      final home = rc.homePath;
+      String norm(String p) => PathUtil.posixContext
+          .normalize(p.replaceAll('\\', '/'))
+          .toLowerCase();
+      if (home.isNotEmpty && norm(remoteDir) == norm(home)) {
+        final desk = PathUtil.join(home, 'Desktop', rc.options.value.isWindows);
+        if (await rc.openDirectory(desk)) {
+          remoteDir = rc.directory.value.path;
+        }
+      }
       model.localController
           .sendFiles(items, model.remoteController.directoryData());
       showToast(portunT('Enviando $n elemento(s) a $remoteDir',
