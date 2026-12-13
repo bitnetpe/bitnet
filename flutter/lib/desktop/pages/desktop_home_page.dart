@@ -26,6 +26,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/button.dart';
+import '../../common/widgets/portun_cobrand.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -83,6 +84,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     final children = <Widget>[
       if (!isOutgoingOnly) buildPresetPasswordWarning(),
       _portunHeader(context),
+      const PortunBrandBanner(), // Portun: marca del cliente en el soporte rápido
       buildTip(context),
       if (!isOutgoingOnly) _portunIdCard(context),
       FutureBuilder<Widget>(

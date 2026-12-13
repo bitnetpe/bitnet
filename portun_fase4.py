@@ -812,3 +812,177 @@ once('src/common.rs', """pub fn get_builtin_option(key: &str) -> String {
     }
     v
 }""", '// Portun: políticas del instalador')
+
+print('23. reiniciar el servicio de Portun a pedido de la consola (solo Windows, instalado)')
+# El latido anuncia «portun_caps»: ["restart"] si el programa está instalado como servicio; la consola solo ofrece el botón
+# entonces. La orden llega en la respuesta del latido («portun_restart») y la ejecuta un cmd aparte, que sobrevive a la parada.
+once('src/hbbs_http/sync.rs', """                v["modified_at"] = json!(modified_at);
+                let response = crate::post_request(url, v.to_string(), "").await;""",
+"""                v["modified_at"] = json!(modified_at);
+                // Portun: lo que este programa sabe hacer si la consola lo pide
+                #[cfg(windows)]
+                if crate::platform::is_installed() {
+                    v["portun_caps"] = json!(["restart"]);
+                }
+                let response = crate::post_request(url, v.to_string(), "").await;""", '// Portun: lo que este programa sabe hacer')
+once('src/hbbs_http/sync.rs', """                        if let Some(strategy) = rsp.remove("strategy") {""",
+"""                        // Portun: la consola pide reiniciar el servicio de este equipo
+                        if rsp.remove("portun_restart").is_some() {
+                            #[cfg(windows)]
+                            crate::platform::portun_restart_service();
+                        }
+                        if let Some(strategy) = rsp.remove("strategy") {""", '// Portun: la consola pide reiniciar el servicio')
+W = 'src/platform/windows.rs'
+s = rd(W)
+if 'fn portun_restart_service' not in s:
+    s += '''
+/// Portun: reinicia el servicio (lo pide la consola con el latido). Lo hace un cmd aparte, fuera del trabajo del
+/// servicio si se puede, para que siga vivo cuando el servicio se detiene. ping en vez de timeout: no hay consola.
+pub fn portun_restart_service() {
+    if !is_installed() {
+        log::warn!("Portun: reinicio del servicio pedido, pero el programa no está instalado");
+        return;
+    }
+    let app = crate::get_app_name();
+    let script = format!("ping -n 3 127.0.0.1 >nul & sc stop {app} & ping -n 6 127.0.0.1 >nul & sc start {app}");
+    log::info!("Portun: reinicio del servicio pedido por la consola");
+    let flags = CREATE_NO_WINDOW | winapi::um::winbase::DETACHED_PROCESS;
+    let breakaway = std::process::Command::new("cmd")
+        .args(["/c", &script])
+        .creation_flags(flags | winapi::um::winbase::CREATE_BREAKAWAY_FROM_JOB)
+        .spawn();
+    if breakaway.is_err() {
+        allow_err!(std::process::Command::new("cmd").args(["/c", &script]).creation_flags(flags).spawn());
+    }
+}
+'''
+    wr(W, s); print('  escrito: portun_restart_service')
+else:
+    print('  ya aplicado: portun_restart_service')
+
+print('24. co-branding del soporte rápido: logo y nombre del cliente corporativo')
+# La consola sirve portun-qs-<versión>--<enlace>.exe; el programa lee el enlace de su propio nombre y pide a la consola
+# (api_server) la marca de ese instalador: nombre, logo, teléfono y bienvenida. Sin enlace o sin respuesta, no muestra nada.
+COBRAND = r"""
+// Portun: co-branding del soporte rápido (marca del cliente corporativo, definida en el instalador de la consola).
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../utils/http_service.dart' as http;
+
+class PortunBrand {
+  final String name, phone, welcome;
+  final Color? color;
+  final List<int>? logo;
+  PortunBrand(this.name, this.phone, this.welcome, this.color, this.logo);
+}
+
+/// El enlace del instalador va en el nombre del archivo: «…--<enlace>.exe» (el navegador puede añadir « (1)»).
+String? portunBrandToken() {
+  final name = Platform.resolvedExecutable.split(RegExp(r'[\\/]')).last.toLowerCase();
+  return RegExp(r'--([a-f0-9]{24,64})').firstMatch(name)?.group(1);
+}
+
+Future<PortunBrand?>? _brand;
+Future<PortunBrand?> portunBrand() => _brand ??= _load();
+
+Future<PortunBrand?> _load() async {
+  final token = portunBrandToken();
+  if (token == null) return null;
+  try {
+    final api = await bind.mainGetApiServer();
+    if (api.isEmpty) return null;
+    final r = await http.get(Uri.parse('$api/api/portun_brand/$token')).timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) return null;
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    final name = (j['name'] ?? '').toString();
+    final logo = (j['logo'] ?? '').toString();
+    final hex = (j['color'] ?? '').toString();
+    if (name.isEmpty && logo.isEmpty) return null;
+    return PortunBrand(
+      name,
+      (j['phone'] ?? '').toString(),
+      (j['welcome'] ?? '').toString(),
+      RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex) ? Color(int.parse('FF${hex.substring(1)}', radix: 16)) : null,
+      logo.isEmpty ? null : base64Decode(logo),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+class PortunBrandBanner extends StatelessWidget {
+  const PortunBrandBanner({Key? key}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    if (portunBrandToken() == null) return const SizedBox.shrink();
+    return FutureBuilder<PortunBrand?>(
+      future: portunBrand(),
+      builder: (context, snap) {
+        final b = snap.data;
+        if (b == null) return const SizedBox.shrink();
+        final accent = b.color ?? const Color(0xFFB8652A);
+        return Container(
+          margin: const EdgeInsets.only(left: 12, right: 10, top: 6, bottom: 2),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withOpacity(0.6)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              if (b.logo != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 44, maxWidth: 120),
+                    child: Image.memory(Uint8List.fromList(b.logo!), fit: BoxFit.contain,
+                        semanticLabel: b.name.isEmpty ? null : 'Logo de ${b.name}',
+                        errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  ),
+                ),
+              if (b.name.isNotEmpty)
+                Expanded(
+                  child: Text(b.name,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: accent),
+                      overflow: TextOverflow.ellipsis, maxLines: 2),
+                ),
+            ]),
+            if (b.welcome.isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 8), child: Text(b.welcome, style: const TextStyle(fontSize: 12))),
+            if (b.phone.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: InkWell(
+                  onTap: () => launchUrl(Uri.parse('tel:${b.phone.replaceAll(RegExp(r'[^0-9+]'), '')}')),
+                  child: Text('Ayuda: ${b.phone}', style: TextStyle(fontSize: 12, color: accent, decoration: TextDecoration.underline)),
+                ),
+              ),
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('Soporte con Portun', style: TextStyle(fontSize: 10, color: Color(0xFF8B93A1))),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
+"""
+CB = 'flutter/lib/common/widgets/portun_cobrand.dart'
+if ((rd(CB) if (root / CB).exists() else '') != COBRAND.lstrip('\n')):
+    wr(CB, COBRAND.lstrip('\n')); print(f'  escrito: {CB}')
+else:
+    print(f'  ya aplicado: {CB}')
+HP2 = 'flutter/lib/desktop/pages/desktop_home_page.dart'
+once(HP2, "import '../widgets/button.dart';\n", "import '../widgets/button.dart';\nimport '../../common/widgets/portun_cobrand.dart';\n", "portun_cobrand.dart';")
+once(HP2, """      _portunHeader(context),
+      buildTip(context),""", """      _portunHeader(context),
+      const PortunBrandBanner(), // Portun: marca del cliente en el soporte rápido
+      buildTip(context),""", 'const PortunBrandBanner()')

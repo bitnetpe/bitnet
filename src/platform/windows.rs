@@ -5140,3 +5140,23 @@ ProcessId=10136
         assert_eq!(pids.len(), 0);
     }
 }
+
+/// Portun: reinicia el servicio (lo pide la consola con el latido). Lo hace un cmd aparte, fuera del trabajo del
+/// servicio si se puede, para que siga vivo cuando el servicio se detiene. ping en vez de timeout: no hay consola.
+pub fn portun_restart_service() {
+    if !is_installed() {
+        log::warn!("Portun: reinicio del servicio pedido, pero el programa no está instalado");
+        return;
+    }
+    let app = crate::get_app_name();
+    let script = format!("ping -n 3 127.0.0.1 >nul & sc stop {app} & ping -n 6 127.0.0.1 >nul & sc start {app}");
+    log::info!("Portun: reinicio del servicio pedido por la consola");
+    let flags = CREATE_NO_WINDOW | winapi::um::winbase::DETACHED_PROCESS;
+    let breakaway = std::process::Command::new("cmd")
+        .args(["/c", &script])
+        .creation_flags(flags | winapi::um::winbase::CREATE_BREAKAWAY_FROM_JOB)
+        .spawn();
+    if breakaway.is_err() {
+        allow_err!(std::process::Command::new("cmd").args(["/c", &script]).creation_flags(flags).spawn());
+    }
+}

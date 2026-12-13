@@ -268,6 +268,11 @@ async fn start_hbbs_sync_async() {
                 }
                 let modified_at = LocalConfig::get_option("strategy_timestamp").parse::<i64>().unwrap_or(0);
                 v["modified_at"] = json!(modified_at);
+                // Portun: lo que este programa sabe hacer si la consola lo pide
+                #[cfg(windows)]
+                if crate::platform::is_installed() {
+                    v["portun_caps"] = json!(["restart"]);
+                }
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
@@ -289,6 +294,11 @@ async fn start_hbbs_sync_async() {
                             if let Ok(macs) = serde_json::from_value::<Vec<String>>(wol) {
                                 std::thread::spawn(move || crate::lan::bitnet_send_wol(&macs));
                             }
+                        }
+                        // Portun: la consola pide reiniciar el servicio de este equipo
+                        if rsp.remove("portun_restart").is_some() {
+                            #[cfg(windows)]
+                            crate::platform::portun_restart_service();
                         }
                         if let Some(strategy) = rsp.remove("strategy") {
                             if let Ok(strategy) = serde_json::from_value::<StrategyOptions>(strategy) {
