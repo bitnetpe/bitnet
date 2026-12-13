@@ -437,15 +437,15 @@ function openFiles() {
   }, 'files', session.credential);
   fsess = s;
   fm = new FileManager(s, {
-    dir: (path, entries) => showDir(path, entries),
+    dir: (path, entries) => { showDir(path, entries); dropOnDir(path); },
     transfer: (t) => showTransfer(t),
-    error: (t) => { fstatus.textContent = t; },
+    error: (t) => { fstatus.textContent = t; dropOnError(); },
   });
   void s.start();
 }
 
 function closeFiles(keepDialog = false) {
-  fsess?.stop(); fsess = null; fm = null;
+  fsess?.stop(); fsess = null; fm = null; pendingDrop = null;
   if (!keepDialog && dlg.open) dlg.close();
 }
 
@@ -504,6 +504,50 @@ function showTransfer(t: Transfer) {
 }
 
 $('filesbtn').addEventListener('click', openFiles);
+
+// ───── soltar archivos sobre la pantalla remota: van al Escritorio del usuario ─────
+// Si «Archivos» ya está abierto en una carpeta, se respeta esa. Si no, se abre, se entra en «Desktop» de la
+// carpeta personal y se suben ahí (si no existe, a la carpeta personal).
+let pendingDrop: { files: File[]; home: string; step: 'home' | 'desk' } | null = null;
+const dropzone = $('dropzone');
+const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
+
+function dropOnScreen(files: File[]) {
+  if (!files.length || !target || !session) return;
+  if (fm && fm.path && fm.path !== '/') {
+    if (!dlg.open) dlg.showModal();
+    fm.upload(files);
+    toast(`Enviando ${files.length} archivo(s) a ${fm.path}`);
+    return;
+  }
+  pendingDrop = { files, home: '', step: 'home' };
+  openFiles();
+  toast('Abriendo la transferencia de archivos…');
+}
+function dropOnDir(path: string) {
+  if (!pendingDrop || !fm) return;
+  if (pendingDrop.step === 'home') {
+    pendingDrop.home = path; pendingDrop.step = 'desk';
+    fm.list(fm.join(path, 'Desktop'));
+    return;
+  }
+  const files = pendingDrop.files; pendingDrop = null;
+  fm.upload(files);
+  toast(`Enviando ${files.length} archivo(s) a ${path}`);
+}
+function dropOnError() {
+  if (!pendingDrop || !fm || pendingDrop.step !== 'desk') return;
+  const files = pendingDrop.files; pendingDrop = null;
+  fm.list(fm.path);                       // sin «Desktop»: se queda en la carpeta personal
+  fm.upload(files);
+}
+canvas.addEventListener('dragenter', (e) => { if (hasFiles(e)) { e.preventDefault(); dropzone.hidden = false; } });
+dropzone.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+dropzone.addEventListener('dragleave', (e) => { if (e.target === dropzone) dropzone.hidden = true; });
+dropzone.addEventListener('drop', (e) => {
+  e.preventDefault(); dropzone.hidden = true;
+  dropOnScreen([...(e.dataTransfer?.files ?? [])].filter((f) => f.size > 0 || f.type));
+});
 
 // ───── diagnóstico: pasos de las conexiones al registro de la consola (sin contraseñas ni lo tecleado) ─────
 function diag(kind: string, ev: string, msg = '') {

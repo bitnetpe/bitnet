@@ -97,3 +97,8 @@ header .logo { flex: none; border-radius: 4px; }
 #about .about p { margin: 0 0 .5rem; }
 #about a { color: var(--accent); }
 #about .subtle { color: var(--muted); font-size: 12px; margin: 0; }
+
+/* soltar archivos sobre la pantalla remota */
+#dropzone { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; background: rgb(14 17 22 / 0.6); }
+#dropzone[hidden] { display: none; }
+#dropzone p { pointer-events: none; margin: 0; padding: 14px 22px; border: 2px solid var(--accent); border-radius: 12px; background: #161b22; color: #f4f1ea; font-size: 15px; }
