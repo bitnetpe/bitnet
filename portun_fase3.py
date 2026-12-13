@@ -127,7 +127,7 @@ once(FM, """    WidgetsBinding.instance.addObserver(this);
       final m = jsonDecode(raw) as Map<String, dynamic>;
       final t = (m['t'] as num?)?.toInt() ?? 0;
       if (DateTime.now().millisecondsSinceEpoch - t > 120000) return;
-      final items = SelectedItems(isLocal: false);
+      final items = SelectedItems(isLocal: true); // desde este equipo hacia el remoto
       var n = 0;
       for (final p in (m['paths'] as List).cast<String>()) {
         final isDir = FileSystemEntity.isDirectorySync(p);
@@ -136,12 +136,13 @@ once(FM, """    WidgetsBinding.instance.addObserver(this);
         items.add(Entry()
           ..path = p
           ..name = p.split(RegExp(r'[\\\\/]')).last
+          ..entryType = isDir ? 0 : 4
           ..size = isDir ? 0 : f.lengthSync());
         n++;
       }
       if (n == 0) return;
-      model.remoteController
-          .sendFiles(items, model.localController.directoryData());
+      model.localController
+          .sendFiles(items, model.remoteController.directoryData());
       showToast(portunT('Enviando $n elemento(s) a $remoteDir',
           'Sending $n item(s) to $remoteDir'));
     } catch (e) {
