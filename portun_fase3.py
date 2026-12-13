@@ -621,6 +621,24 @@ once(W, """    let mut strokes: HashMap<String, std::collections::BTreeMap<u32, 
      'let mut labels: std::collections::BTreeMap<String, String>')
 once(W, """                for cursor in last_cursors.values() {""",
      """                // Portun: rótulos de grabación, abajo a la izquierda (encima de la barra de tareas)
+                if !labels.is_empty() {
+                    // Marco rojo y punto rojo: se ven aunque no cargue ninguna fuente. (El color real es bgra.)
+                    let mut red = Paint::default();
+                    red.set_color_rgba8(40, 40, 220, 255);
+                    red.anti_alias = true;
+                    let (w, h) = (width.get() as f32, height.get() as f32);
+                    if let Some(rect) = tiny_skia::Rect::from_xywh(2.0, 2.0, w - 4.0, h - 4.0) {
+                        let path = PathBuilder::from_rect(rect);
+                        let mut st = Stroke::default();
+                        st.width = 4.0;
+                        pixmap.stroke_path(&path, &red, &st, Transform::identity(), None);
+                    }
+                    let mut pb = PathBuilder::new();
+                    pb.push_circle(w - 28.0, 28.0, 9.0);
+                    if let Some(path) = pb.finish() {
+                        pixmap.fill_path(&path, &red, FillRule::Winding, Transform::identity(), None);
+                    }
+                }
                 if let Some(face) = face.as_ref() {
                     let mut paint = Paint::default();
                     paint.set_color_rgba8(0, 0, 0, 255);
