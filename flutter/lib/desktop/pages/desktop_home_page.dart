@@ -516,6 +516,27 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ),
                     ],
                   ),
+                  // Portun: accesos visibles a la contraseña fija y a los ajustes
+                  if (!bind.isDisableSettings())
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      OutlinedButton.icon(
+                        onPressed: () => setPasswordDialog(),
+                        icon: const Icon(Icons.lock_outline, size: 16),
+                        label: Text(_pt('Fijar contraseña', 'Set password')),
+                        style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => DesktopSettingPage.switch2page(
+                            SettingsTabKey.general),
+                        icon: const Icon(Icons.settings_outlined, size: 16),
+                        label: Text(_pt('Ajustes', 'Settings')),
+                        style: OutlinedButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 10)),
+                      ),
+                    ]).marginOnly(bottom: 4),
                 ],
               ),
             ),
