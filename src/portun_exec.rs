@@ -10,7 +10,7 @@ use std::{
 };
 
 /// Clave pública Ed25519 de la consola (base64, 32 bytes). Vacía: la ejecución remota queda desactivada.
-const PUBKEY_B64: &str = "@@EXEC_PUBKEY@@";
+const PUBKEY_B64: &str = "dpBWa5LBNQxcGYzHCqrrh1u7mX3j0ni+s4hxKPOhfwI=";
 const OUTPUT_MAX: usize = 64 * 1024;
 static SEEN: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 

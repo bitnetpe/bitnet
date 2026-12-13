@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../mobile/pages/home_page.dart';
-import 'portun_chat_ai.dart';
 
 enum ChatPageType {
   mobileMain,
@@ -105,9 +104,6 @@ class ChatPage extends StatelessWidget implements PageShape {
                         [],
                     readOnly: readOnly,
                     inputOptions: InputOptions(
-                      leading: portunChatAi(chatModel) && !readOnly
-                          ? [portunTranslateOutgoingButton(chatModel)]
-                          : null, // Portun
                       focusNode: chatModel.inputNode,
                       textController: chatModel.textController,
                       inputTextStyle: TextStyle(
@@ -150,12 +146,6 @@ class ChatPage extends StatelessWidget implements PageShape {
                           children: <Widget>[
                             Text(message.text,
                                 style: TextStyle(color: Colors.white)),
-                            if (!isOwnMessage && portunChatAi(chatModel))
-                              PortunTranslatable(
-                                  key: ValueKey(
-                                      '${message.createdAt.microsecondsSinceEpoch}:${message.text.hashCode}'),
-                                  peerId: chatModel.currentKey.peerId,
-                                  text: message.text), // Portun
                             Text(
                               "${message.createdAt.hour}:${message.createdAt.minute.toString().padLeft(2, '0')}",
                               style: TextStyle(

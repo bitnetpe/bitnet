@@ -251,8 +251,8 @@ class ToolbarState {
   bool _isInitializing = false;
 
   ToolbarState() {
-    _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola
-    final s = bind.getLocalFlutterOption(k: 'portun-$kOptionRemoteMenubarState'); // Portun: clave nueva
+    _pin = RxBool(false);
+    final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);
     if (s.isEmpty) {
       return;
     }
@@ -260,7 +260,7 @@ class ToolbarState {
     try {
       final m = jsonDecode(s);
       if (m != null) {
-        _pin = RxBool(m['pin'] ?? true); // Portun
+        _pin = RxBool(m['pin'] ?? false);
       }
     } catch (e) {
       debugPrint('Failed to decode toolbar state ${e.toString()}');
@@ -284,12 +284,7 @@ class ToolbarState {
             sessionId: sessionId, arg: kOptionHideToolbar),
       ]);
 
-      // Portun: la barra se abre siempre desplegada (la versión anterior pudo guardarla recogida)
-      if (results[0] == true) {
-        bind.sessionToggleOption(
-            sessionId: sessionId, value: kOptionCollapseToolbar);
-      }
-      collapse.value = false;
+      collapse.value = results[0] ?? false;
       hide.value = results[1] ?? false;
     } finally {
       _isInitializing = false;
@@ -325,7 +320,7 @@ class ToolbarState {
 
   _savePin() async {
     bind.setLocalFlutterOption(
-        k: 'portun-$kOptionRemoteMenubarState', v: jsonEncode({'pin': _pin.value}));
+        k: kOptionRemoteMenubarState, v: jsonEncode({'pin': _pin.value}));
   }
 }
 
@@ -859,9 +854,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     toolbarItems.add(_ChatMenu(id: widget.id, ffi: widget.ffi));
     if (!isWeb) {
       toolbarItems.add(_VoiceCallMenu(id: widget.id, ffi: widget.ffi));
-    }
-    if (widget.ffi.connType == ConnType.defaultConn) {
-      toolbarItems.add(_PortunQuickActions(id: widget.id, ffi: widget.ffi)); // Portun
     }
     if (!isWeb) toolbarItems.add(_RecordMenu());
     toolbarItems.add(_CloseMenu(id: widget.id, ffi: widget.ffi));
@@ -3831,115 +3823,5 @@ class _MinimizedMonitorSwitchButton extends StatelessWidget {
         ),
       );
     });
-  }
-}
-
-/// Portun: accesos directos en la barra de la sesión (transferir archivos, captura, privacidad, solo ver,
-/// cambiar de lado). Cada uno usa la misma acción que su entrada de menú.
-class _PortunQuickActions extends StatelessWidget {
-  final String id;
-  final FFI ffi;
-  const _PortunQuickActions({Key? key, required this.id, required this.ffi})
-      : super(key: key);
-
-  Widget _icon(IconData d) => SizedBox(
-      width: _ToolbarTheme.buttonSize,
-      height: _ToolbarTheme.buttonSize,
-      child: Center(child: Icon(d, color: Colors.white, size: 18)));
-
-  void _unavailable() => showToast(portunT(
-      'Esta función no está disponible con este equipo',
-      'This feature is not available with this device'));
-
-  void _runMenu(BuildContext context, String actionId) {
-    final items = toolbarControls(context, id, ffi)
-        .where((e) => e.actionId == actionId)
-        .toList();
-    if (items.isEmpty || items.first.onPressed == null) {
-      _unavailable();
-      return;
-    }
-    items.first.onPressed!();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final privacy = PrivacyModeState.find(id);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      _IconMenuButton(
-        icon: _icon(Icons.drive_file_move_outline),
-        tooltip: portunT('Transferir archivos', 'Transfer files'),
-        onPressed: () => connect(context, id,
-            loginMethod: bind.sessionGetCommonSync(
-                    sessionId: ffi.sessionId, key: 'login_method', param: '') ??
-                '',
-            isFileTransfer: true,
-            connToken: bind.sessionGetConnToken(sessionId: ffi.sessionId)),
-        color: _ToolbarTheme.blueColor,
-        hoverColor: _ToolbarTheme.hoverBlueColor,
-      ),
-      _IconMenuButton(
-        icon: _icon(Icons.photo_camera_outlined),
-        tooltip: portunT('Captura de pantalla', 'Screenshot'),
-        onPressed: () => _runMenu(context, kShortcutActionScreenshot),
-        color: _ToolbarTheme.blueColor,
-        hoverColor: _ToolbarTheme.hoverBlueColor,
-      ),
-      Obx(() => _IconMenuButton(
-            icon: _icon(privacy.isNotEmpty
-                ? Icons.visibility_off
-                : Icons.visibility_off_outlined),
-            tooltip: privacy.isNotEmpty
-                ? portunT('Quitar modo privacidad', 'Turn off privacy mode')
-                : portunT('Modo privacidad (pantalla del usuario en negro)',
-                    'Privacy mode (user screen goes black)'),
-            onPressed: () {
-              final items = toolbarPrivacyMode(privacy, context, id, ffi);
-              if (items.isEmpty || items.first.onChanged == null) {
-                _unavailable();
-                return;
-              }
-              items.first.onChanged!(!items.first.value);
-            },
-            color: privacy.isNotEmpty
-                ? _ToolbarTheme.redColor
-                : _ToolbarTheme.blueColor,
-            hoverColor: privacy.isNotEmpty
-                ? _ToolbarTheme.hoverRedColor
-                : _ToolbarTheme.hoverBlueColor,
-          )),
-      Builder(builder: (context) {
-        final viewOnly = Provider.of<FfiModel>(context).viewOnly;
-        return _IconMenuButton(
-          icon: _icon(Icons.remove_red_eye_outlined),
-          tooltip: viewOnly
-              ? portunT('Volver a controlar', 'Take control again')
-              : portunT('Solo ver (sin controlar)', 'View only (no control)'),
-          onPressed: () async {
-            if (versionCmp(ffi.ffiModel.pi.version, '1.2.0') < 0 ||
-                !ffi.ffiModel.keyboard) {
-              _unavailable();
-              return;
-            }
-            await bind.sessionToggleOption(
-                sessionId: ffi.sessionId, value: kOptionToggleViewOnly);
-            final v = await bind.sessionGetToggleOption(
-                sessionId: ffi.sessionId, arg: kOptionToggleViewOnly);
-            ffi.ffiModel.setViewOnly(id, v ?? !viewOnly);
-          },
-          color: viewOnly ? _ToolbarTheme.redColor : _ToolbarTheme.blueColor,
-          hoverColor:
-              viewOnly ? _ToolbarTheme.hoverRedColor : _ToolbarTheme.hoverBlueColor,
-        );
-      }),
-      _IconMenuButton(
-        icon: _icon(Icons.swap_horiz),
-        tooltip: portunT('Cambiar de lado (que el usuario controle este equipo)',
-            'Switch sides (the user controls this computer)'),
-        onPressed: () => _runMenu(context, kShortcutActionSwitchSides),
-        color: _ToolbarTheme.blueColor,
-        hoverColor: _ToolbarTheme.hoverBlueColor,
-      ),
-    ]);
   }
 }

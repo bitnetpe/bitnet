@@ -33,37 +33,6 @@ fn sanitize_filename_component(value: &str) -> String {
         .collect()
 }
 
-/// Portun: registro de la grabación (<archivo>.json): equipo, sentido, inicio, fin, duración y huella SHA-256
-/// del vídeo, para poder comprobar más tarde que no se ha tocado.
-fn portun_record_log(ctx: &RecorderContext, ctx2: &RecorderContext2, start: Instant) {
-    use hbb_common::sha2::{Digest, Sha256};
-    let secs = start.elapsed().as_secs();
-    let end = chrono::Local::now();
-    let begin = end - chrono::Duration::seconds(secs as i64);
-    let sha256 = std::fs::File::open(&ctx2.filename)
-        .and_then(|mut f| {
-            let mut h = Sha256::new();
-            io::copy(&mut f, &mut h)?;
-            Ok(h.finalize().iter().map(|b| format!("{:02x}", b)).collect::<String>())
-        })
-        .unwrap_or_default();
-    let log = hbb_common::serde_json::json!({
-        "app": "Portun",
-        "sentido": if ctx.server { "entrante" } else { "saliente" },
-        "equipo": ctx.id,
-        "pantalla": ctx.display_idx,
-        "usuario_windows": std::env::var("USERNAME").unwrap_or_default(),
-        "archivo": PathBuf::from(&ctx2.filename).file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
-        "inicio": begin.to_rfc3339(),
-        "fin": end.to_rfc3339(),
-        "duracion_s": secs,
-        "sha256": sha256,
-    });
-    if let Ok(s) = hbb_common::serde_json::to_string_pretty(&log) {
-        std::fs::write(format!("{}.json", ctx2.filename), s).ok();
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct RecorderContext {
     pub server: bool,
@@ -395,8 +364,6 @@ impl Drop for WebmRecorder {
         if !self.written || self.start.elapsed().as_secs() < MIN_SECS {
             std::fs::remove_file(&self.ctx2.filename).ok();
             state = RecordState::RemoveFile;
-        } else {
-            portun_record_log(&self.ctx, &self.ctx2, self.start); // Portun
         }
         self.ctx.tx.as_ref().map(|tx| tx.send(state));
     }
@@ -463,9 +430,6 @@ impl Drop for HwRecorder {
             self.muxer = None;
             std::fs::remove_file(&self.ctx2.filename).ok();
             state = RecordState::RemoveFile;
-        } else {
-            self.muxer = None; // Portun: cerrar el archivo antes de calcular su huella
-            portun_record_log(&self.ctx, &self.ctx2, self.start);
         }
         self.ctx.tx.as_ref().map(|tx| tx.send(state));
     }

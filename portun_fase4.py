@@ -1448,7 +1448,7 @@ print('31. automatización: scripts firmados por la consola (PowerShell/CMD como
 # Automatización › Ajustes). Comprueba firma, que la orden es para este equipo, que no caducó y que no se repite;
 # escribe el script en un archivo nuevo de ProgramData, lo ejecuta con límite de tiempo y devuelve código y salida.
 # Sin clave pública el programa no anuncia «exec» y la consola no le envía nada.
-EXEC_PUBKEY = ''
+EXEC_PUBKEY = 'dpBWa5LBNQxcGYzHCqrrh1u7mX3j0ni+s4hxKPOhfwI='  # Automatización › Ajustes de la consola de producción
 EXEC_RS = r'''// Portun: ejecución de scripts firmados por la consola (Windows, servicio como SYSTEM). Lo usa src/hbbs_http/sync.rs.
 use hbb_common::{log, sodiumoxide::crypto::{hash::sha256, sign}};
 use serde::Deserialize;
