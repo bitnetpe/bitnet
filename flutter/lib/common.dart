@@ -49,6 +49,9 @@ import 'package:flutter_hbb/native/common.dart'
 import 'package:flutter_hbb/utils/http_service.dart' as http;
 
 final globalKey = GlobalKey<NavigatorState>();
+
+/// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).
+bool portunDropHidden = false;
 final navigationBarKey = GlobalKey();
 
 final isAndroid = isAndroid_;

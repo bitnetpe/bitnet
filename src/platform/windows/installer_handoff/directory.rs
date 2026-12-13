@@ -34,8 +34,10 @@ pub(in crate::platform::windows) fn path() -> ResultType<PathBuf> {
         .ok_or_else(|| anyhow!("System directory has no parent"))?;
     let temporary = windows.join("Temp");
     let parent = temporary_parent(&temporary)?;
+    // Portun: el nombre se ve en el aviso de Control de cuentas de usuario («Mostrar detalles»)
     Ok(parent.join(format!(
-        "rustdesk-install-{}",
+        "{}-install-{}",
+        crate::get_app_name().to_lowercase(),
         uuid::Uuid::new_v4().simple()
     )))
 }

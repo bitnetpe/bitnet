@@ -935,8 +935,34 @@ class _RemotePageState extends State<RemotePage>
             '',
         isFileTransfer: true,
         connToken: bind.sessionGetConnToken(sessionId: _ffi.sessionId));
-    showToast(portunT('Abriendo la transferencia de archivos…',
-        'Opening file transfer…'));
+    showToast(portunT('Enviando archivos al equipo remoto…',
+        'Sending files to the remote computer…'));
+    _portunWatchDrop();
+  }
+
+  // Portun: el resultado lo deja la ventana de transferencia (oculta) al terminar.
+  Timer? _portunDropWatch;
+  void _portunWatchDrop() {
+    _portunDropWatch?.cancel();
+    final key = 'portun-drop-result-${widget.id}';
+    bind.mainSetLocalOption(key: key, value: '');
+    var ticks = 0;
+    _portunDropWatch = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (++ticks > 1800 || !mounted) return t.cancel();
+      final raw = bind.mainGetLocalOption(key: key);
+      if (raw.isEmpty) return;
+      t.cancel();
+      bind.mainSetLocalOption(key: key, value: '');
+      try {
+        final m = jsonDecode(raw) as Map<String, dynamic>;
+        final errors = (m['errors'] as num?)?.toInt() ?? 0;
+        showToast(errors == 0
+            ? portunT('Listo: ${m['n']} elemento(s) en ${m['dir']}',
+                'Done: ${m['n']} item(s) in ${m['dir']}')
+            : portunT('Envío con $errors error(es). Ábralo en «Transferencia de archivos» para ver el detalle.',
+                'Sent with $errors error(s). Open File transfer for details.'));
+      } catch (_) {}
+    });
   }
 
   Widget buildBody(BuildContext context) {

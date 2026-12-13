@@ -262,7 +262,9 @@ impl PrivacyModeImpl {
                 dwThreadId: 0,
             };
 
-            let session_id = WTSGetActiveConsoleSessionId();
+            // Portun: la sesión del propio programa (puede ser una sesión RDP), no la de la consola física
+            let session_id = crate::platform::get_current_process_session_id()
+                .unwrap_or_else(|| WTSGetActiveConsoleSessionId());
             let token = get_user_token(session_id, true);
             if token.is_null() {
                 bail!("Failed to get token of current user");

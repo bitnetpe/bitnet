@@ -252,7 +252,7 @@ class ToolbarState {
 
   ToolbarState() {
     _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola
-    final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);
+    final s = bind.getLocalFlutterOption(k: 'portun-$kOptionRemoteMenubarState'); // Portun: clave nueva
     if (s.isEmpty) {
       return;
     }
@@ -284,7 +284,12 @@ class ToolbarState {
             sessionId: sessionId, arg: kOptionHideToolbar),
       ]);
 
-      collapse.value = results[0] ?? false;
+      // Portun: la barra se abre siempre desplegada (la versión anterior pudo guardarla recogida)
+      if (results[0] == true) {
+        bind.sessionToggleOption(
+            sessionId: sessionId, value: kOptionCollapseToolbar);
+      }
+      collapse.value = false;
       hide.value = results[1] ?? false;
     } finally {
       _isInitializing = false;
@@ -320,7 +325,7 @@ class ToolbarState {
 
   _savePin() async {
     bind.setLocalFlutterOption(
-        k: kOptionRemoteMenubarState, v: jsonEncode({'pin': _pin.value}));
+        k: 'portun-$kOptionRemoteMenubarState', v: jsonEncode({'pin': _pin.value}));
   }
 }
 

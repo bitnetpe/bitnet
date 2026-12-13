@@ -429,8 +429,8 @@ const DIRS = ['Dir', 'DirDrive', 'DirLink'];
 const fmtSize = (n: number) => n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(2)} GB`;
 const fmtDate = (s: number) => s ? new Date(s * 1000).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : '';
 
-function openFiles() {
-  dlg.showModal();
+function openFiles(show = true) {
+  if (show && !dlg.open) dlg.showModal();
   if (fsess || !target || !session) return;
   fstatus.textContent = 'Abriendo los archivos del equipo…';
   const s = new Session(target.ep, target.id, myName, {
@@ -446,7 +446,7 @@ function openFiles() {
   fm = new FileManager(s, {
     dir: (path, entries) => { showDir(path, entries); dropOnDir(path); },
     transfer: (t) => showTransfer(t),
-    error: (t) => { fstatus.textContent = t; dropOnError(); },
+    error: (t) => { fstatus.textContent = t; if (!dlg.open && !pendingDrop) toast(t); dropOnError(); },
   });
   void s.start();
 }
@@ -505,15 +505,21 @@ function showTransfer(t: Transfer) {
   const dir = t.up ? '↑' : '↓';
   const states = { run: `${Math.round(pct * 100)} %`, ok: 'listo', error: t.error ?? 'error', cancel: 'cancelado' };
   label.textContent = `${dir} ${t.label} · ${states[t.state]}`;
+  // archivos soltados sobre la pantalla: sin el diálogo abierto, el resultado se avisa con un mensaje corto
+  if (t.up && !dlg.open && t.state !== 'run' && !notified.has(t.id)) {
+    notified.add(t.id);
+    toast(t.state === 'ok' ? `Listo: ${t.label}` : `No se pudo enviar ${t.label}: ${states[t.state]}`);
+  }
   label.className = t.state === 'error' ? 'err' : '';
   bar.value = t.state === 'ok' ? 1 : pct;
   btn.hidden = t.state !== 'run';
 }
 
-$('filesbtn').addEventListener('click', openFiles);
+const notified = new Set<number>();
+$('filesbtn').addEventListener('click', () => openFiles());
 
 // ───── soltar archivos sobre la pantalla remota: van al Escritorio del usuario ─────
-// Si «Archivos» ya está abierto en una carpeta, se respeta esa. Si no, se abre, se entra en «Desktop» de la
+// Si «Archivos» ya se usó en una carpeta, se respeta esa. Si no, se conecta sin mostrar el diálogo, se entra en «Desktop» de la
 // carpeta personal y se suben ahí (si no existe, a la carpeta personal).
 let pendingDrop: { files: File[]; home: string; step: 'home' | 'desk' } | null = null;
 const dropzone = $('dropzone');
@@ -521,15 +527,15 @@ const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('
 
 function dropOnScreen(files: File[]) {
   if (!files.length || !target || !session) return;
+  // sin abrir «Archivos del equipo»: la subida va en segundo plano y se avisa con mensajes cortos
   if (fm && fm.path && fm.path !== '/') {
-    if (!dlg.open) dlg.showModal();
     fm.upload(files);
     toast(`Enviando ${files.length} archivo(s) a ${fm.path}`);
     return;
   }
   pendingDrop = { files, home: '', step: 'home' };
-  openFiles();
-  toast('Abriendo la transferencia de archivos…');
+  openFiles(false);
+  toast('Enviando archivos al Escritorio del equipo…');
 }
 function dropOnDir(path: string) {
   if (!pendingDrop || !fm) return;

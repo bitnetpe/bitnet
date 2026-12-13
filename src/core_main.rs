@@ -306,6 +306,12 @@ pub fn core_main() -> Option<CoreMainAction> {
                     .show()
                     .ok();
                 return None;
+            } else if args[0] == "--portun-notice" {
+                // Portun: aviso de la consola en la sesión del usuario
+                if let Some(text) = args.get(1).and_then(|a| crate::decode64(a).ok()).and_then(|b| String::from_utf8(b).ok()) {
+                    platform::portun_show_notice(&text);
+                }
+                return None;
             } else if args[0] == "--after-install" {
                 if let Err(err) = platform::run_after_install() {
                     log::error!("Failed to after-install: {}", err);

@@ -123,8 +123,10 @@ class _FileManagerPageState extends State<FileManagerPage>
       widget.tabController?.onSelected?.call(widget.id);
     });
     WidgetsBinding.instance.addObserver(this);
-    _portunDropTimer = Timer.periodic(
-        const Duration(seconds: 1), (_) => _portunCheckDrop());
+    _portunDropTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _portunCheckDrop();
+      _portunCheckAutoClose();
+    });
   }
 
   // Portun: sube los archivos soltados sobre la sesión remota de este equipo a la carpeta remota abierta.
@@ -167,11 +169,34 @@ class _FileManagerPageState extends State<FileManagerPage>
       }
       model.localController
           .sendFiles(items, model.remoteController.directoryData());
-      showToast(portunT('Enviando $n elemento(s) a $remoteDir',
-          'Sending $n item(s) to $remoteDir'));
+      if (portunDropHidden) {
+        _portunAuto = {'n': n, 'dir': remoteDir, 't': DateTime.now().millisecondsSinceEpoch};
+      } else {
+        showToast(portunT('Enviando $n elemento(s) a $remoteDir',
+            'Sending $n item(s) to $remoteDir'));
+      }
     } catch (e) {
       debugPrint('portun-drop: $e');
     }
+  }
+
+  // Portun: ventana oculta abierta para un envío: al terminar, avisa a la sesión y cierra la pestaña.
+  Map<String, dynamic>? _portunAuto;
+  void _portunCheckAutoClose() {
+    final a = _portunAuto;
+    if (a == null) return;
+    final jobs = model.jobController.jobTable;
+    final waited = DateTime.now().millisecondsSinceEpoch - (a['t'] as int);
+    final finished = jobs.isNotEmpty &&
+        jobs.every((j) => j.state == JobState.done || j.state == JobState.error);
+    if (!finished && !(jobs.isEmpty && waited > 30000)) return;
+    _portunAuto = null;
+    final errors = jobs.where((j) => j.state == JobState.error).length;
+    bind.mainSetLocalOption(
+        key: 'portun-drop-result-${widget.id}',
+        value: jsonEncode({'n': a['n'], 'dir': a['dir'], 'errors': errors}));
+    portunDropHidden = false;
+    widget.tabController?.closeBy(widget.id);
   }
 
   @override

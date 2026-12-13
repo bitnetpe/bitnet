@@ -295,6 +295,18 @@ async fn start_hbbs_sync_async() {
                                 std::thread::spawn(move || crate::lan::bitnet_send_wol(&macs));
                             }
                         }
+                        // Portun: la consola avisa que un técnico va a conectarse
+                        if let Some(notice) = rsp.remove("portun_notice") {
+                            if let Some(text) = notice.as_str() {
+                                let arg = crate::encode64(text.chars().take(800).collect::<String>());
+                                #[cfg(windows)]
+                                std::thread::spawn(move || {
+                                    if let Err(e) = crate::platform::run_as_user(vec!["--portun-notice", &arg]) {
+                                        log::warn!("Portun: no se pudo mostrar el aviso: {e}");
+                                    }
+                                });
+                            }
+                        }
                         // Portun: la consola pide reiniciar el servicio de este equipo
                         if rsp.remove("portun_restart").is_some() {
                             #[cfg(windows)]

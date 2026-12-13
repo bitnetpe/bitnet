@@ -986,3 +986,196 @@ once(HP2, """      _portunHeader(context),
       buildTip(context),""", """      _portunHeader(context),
       const PortunBrandBanner(), // Portun: marca del cliente en el soporte rápido
       buildTip(context),""", 'const PortunBrandBanner()')
+
+print('25. modo privado en sesiones de Escritorio remoto (RDP): la ventana se crea en la sesión del propio programa')
+# Antes usaba la sesión de la consola física: con el usuario en una sesión RDP no había token y fallaba
+# («Failed to get token of current user»).
+once('src/privacy_mode/win_topmost_window.rs', """            let session_id = WTSGetActiveConsoleSessionId();
+            let token = get_user_token(session_id, true);""",
+"""            // Portun: la sesión del propio programa (puede ser una sesión RDP), no la de la consola física
+            let session_id = crate::platform::get_current_process_session_id()
+                .unwrap_or_else(|| WTSGetActiveConsoleSessionId());
+            let token = get_user_token(session_id, true);""", '// Portun: la sesión del propio programa')
+
+print('26. barra de la sesión: anclada y desplegada al abrir, aunque la versión anterior guardara otra cosa')
+TB = 'flutter/lib/desktop/widgets/remote_toolbar.dart'
+once(TB, "    final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);",
+     "    final s = bind.getLocalFlutterOption(k: 'portun-$kOptionRemoteMenubarState'); // Portun: clave nueva",
+     "k: 'portun-$kOptionRemoteMenubarState'); // Portun: clave nueva")
+once(TB, "        k: kOptionRemoteMenubarState, v: jsonEncode({'pin': _pin.value}));",
+     "        k: 'portun-$kOptionRemoteMenubarState', v: jsonEncode({'pin': _pin.value}));",
+     "k: 'portun-$kOptionRemoteMenubarState', v: jsonEncode")
+once(TB, """      collapse.value = results[0] ?? false;
+      hide.value = results[1] ?? false;""",
+"""      // Portun: la barra se abre siempre desplegada (la versión anterior pudo guardarla recogida)
+      if (results[0] == true) {
+        bind.sessionToggleOption(
+            sessionId: sessionId, value: kOptionCollapseToolbar);
+      }
+      collapse.value = false;
+      hide.value = results[1] ?? false;""", '// Portun: la barra se abre siempre desplegada')
+
+print('27. nombres temporales del instalador y la actualización con el nombre del programa (no «rustdesk-…»)')
+once('src/platform/windows/installer_handoff/directory.rs', """    Ok(parent.join(format!(
+        "rustdesk-install-{}",
+        uuid::Uuid::new_v4().simple()
+    )))""", """    // Portun: el nombre se ve en el aviso de Control de cuentas de usuario («Mostrar detalles»)
+    Ok(parent.join(format!(
+        "{}-install-{}",
+        crate::get_app_name().to_lowercase(),
+        uuid::Uuid::new_v4().simple()
+    )))""", '// Portun: el nombre se ve en el aviso de Control de cuentas')
+once('src/platform/windows.rs', """                if (file_name.starts_with("rustdesk-")
+                    && (file_name.ends_with(".msi") || file_name.ends_with(".exe")))""",
+"""                let portun = format!("{}-", crate::get_app_name().to_lowercase()); // Portun
+                if ((file_name.starts_with("rustdesk-") || file_name.starts_with(&portun))
+                    && (file_name.ends_with(".msi") || file_name.ends_with(".exe")))""", 'let portun = format!("{}-", crate::get_app_name')
+
+print('28. archivos soltados en la sesión: la transferencia trabaja oculta, se cierra sola y avisa en la sesión')
+once('flutter/lib/common.dart', "final globalKey = GlobalKey<NavigatorState>();\n",
+     "final globalKey = GlobalKey<NavigatorState>();\n\n/// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).\nbool portunDropHidden = false;\n",
+     'bool portunDropHidden = false;')
+once('flutter/lib/main.dart', """    case kAppTypeDesktopFileTransfer:
+      await restoreWindowPosition(WindowType.FileTransfer,
+          windowId: kWindowId!);
+      break;""", """    case kAppTypeDesktopFileTransfer:
+      await restoreWindowPosition(WindowType.FileTransfer,
+          windowId: kWindowId!);
+      // Portun: si se abrió para enviar archivos soltados sobre la sesión, no se muestra
+      if (_portunDropPending(argument['id'] as String?)) {
+        portunDropHidden = true;
+        return;
+      }
+      break;""", '// Portun: si se abrió para enviar archivos soltados')
+once('flutter/lib/main.dart', "int? kWindowId;\n", """int? kWindowId;
+
+// Portun: hay un envío de archivos soltados (de hace menos de 20 s) para este equipo
+bool _portunDropPending(String? id) {
+  if (id == null || id.isEmpty) return false;
+  try {
+    final raw = bind.mainGetLocalOption(key: 'portun-drop-$id');
+    if (raw.isEmpty) return false;
+    final t = ((jsonDecode(raw) as Map)['t'] as num).toInt();
+    return DateTime.now().millisecondsSinceEpoch - t < 20000;
+  } catch (_) {
+    return false;
+  }
+}
+""", 'bool _portunDropPending(String? id)')
+FM = 'flutter/lib/desktop/pages/file_manager_page.dart'
+once(FM, """    _portunDropTimer = Timer.periodic(
+        const Duration(seconds: 1), (_) => _portunCheckDrop());""", """    _portunDropTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _portunCheckDrop();
+      _portunCheckAutoClose();
+    });""", '_portunCheckAutoClose();\n    });')
+once(FM, """      model.localController
+          .sendFiles(items, model.remoteController.directoryData());
+      showToast(portunT('Enviando $n elemento(s) a $remoteDir',
+          'Sending $n item(s) to $remoteDir'));""", """      model.localController
+          .sendFiles(items, model.remoteController.directoryData());
+      if (portunDropHidden) {
+        _portunAuto = {'n': n, 'dir': remoteDir, 't': DateTime.now().millisecondsSinceEpoch};
+      } else {
+        showToast(portunT('Enviando $n elemento(s) a $remoteDir',
+            'Sending $n item(s) to $remoteDir'));
+      }""", "_portunAuto = {'n': n, 'dir': remoteDir")
+once(FM, """  @override
+  void dispose() {
+    _portunDropTimer?.cancel();""", """  // Portun: ventana oculta abierta para un envío: al terminar, avisa a la sesión y cierra la pestaña.
+  Map<String, dynamic>? _portunAuto;
+  void _portunCheckAutoClose() {
+    final a = _portunAuto;
+    if (a == null) return;
+    final jobs = model.jobController.jobTable;
+    final waited = DateTime.now().millisecondsSinceEpoch - (a['t'] as int);
+    final finished = jobs.isNotEmpty &&
+        jobs.every((j) => j.state == JobState.done || j.state == JobState.error);
+    if (!finished && !(jobs.isEmpty && waited > 30000)) return;
+    _portunAuto = null;
+    final errors = jobs.where((j) => j.state == JobState.error).length;
+    bind.mainSetLocalOption(
+        key: 'portun-drop-result-${widget.id}',
+        value: jsonEncode({'n': a['n'], 'dir': a['dir'], 'errors': errors}));
+    portunDropHidden = false;
+    widget.tabController?.closeBy(widget.id);
+  }
+
+  @override
+  void dispose() {
+    _portunDropTimer?.cancel();""", 'void _portunCheckAutoClose()')
+RP = 'flutter/lib/desktop/pages/remote_page.dart'
+once(RP, """    showToast(portunT('Abriendo la transferencia de archivos…',
+        'Opening file transfer…'));
+  }""", """    showToast(portunT('Enviando archivos al equipo remoto…',
+        'Sending files to the remote computer…'));
+    _portunWatchDrop();
+  }
+
+  // Portun: el resultado lo deja la ventana de transferencia (oculta) al terminar.
+  Timer? _portunDropWatch;
+  void _portunWatchDrop() {
+    _portunDropWatch?.cancel();
+    final key = 'portun-drop-result-${widget.id}';
+    bind.mainSetLocalOption(key: key, value: '');
+    var ticks = 0;
+    _portunDropWatch = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (++ticks > 1800 || !mounted) return t.cancel();
+      final raw = bind.mainGetLocalOption(key: key);
+      if (raw.isEmpty) return;
+      t.cancel();
+      bind.mainSetLocalOption(key: key, value: '');
+      try {
+        final m = jsonDecode(raw) as Map<String, dynamic>;
+        final errors = (m['errors'] as num?)?.toInt() ?? 0;
+        showToast(errors == 0
+            ? portunT('Listo: ${m['n']} elemento(s) en ${m['dir']}',
+                'Done: ${m['n']} item(s) in ${m['dir']}')
+            : portunT('Envío con $errors error(es). Ábralo en «Transferencia de archivos» para ver el detalle.',
+                'Sent with $errors error(s). Open File transfer for details.'));
+      } catch (_) {}
+    });
+  }""", 'void _portunWatchDrop()')
+
+print('29. anuncio de conexión de la consola: aviso en el equipo del usuario')
+# La consola lo envía una vez con el latido («portun_notice»); el servicio abre un cuadro de mensaje con el nombre
+# del programa en la sesión del usuario (no una notificación, que Windows atribuiría a «PowerShell»).
+once('src/hbbs_http/sync.rs', """                        // Portun: la consola pide reiniciar el servicio de este equipo""",
+"""                        // Portun: la consola avisa que un técnico va a conectarse
+                        if let Some(notice) = rsp.remove("portun_notice") {
+                            if let Some(text) = notice.as_str() {
+                                let arg = crate::encode64(text.chars().take(800).collect::<String>());
+                                #[cfg(windows)]
+                                std::thread::spawn(move || {
+                                    if let Err(e) = crate::platform::run_as_user(vec!["--portun-notice", &arg]) {
+                                        log::warn!("Portun: no se pudo mostrar el aviso: {e}");
+                                    }
+                                });
+                            }
+                        }
+                        // Portun: la consola pide reiniciar el servicio de este equipo""", '// Portun: la consola avisa que un técnico')
+once('src/core_main.rs', """            } else if args[0] == "--after-install" {""",
+"""            } else if args[0] == "--portun-notice" {
+                // Portun: aviso de la consola en la sesión del usuario
+                if let Some(text) = args.get(1).and_then(|a| crate::decode64(a).ok()).and_then(|b| String::from_utf8(b).ok()) {
+                    platform::portun_show_notice(&text);
+                }
+                return None;
+            } else if args[0] == "--after-install" {""", 'args[0] == "--portun-notice"')
+W = 'src/platform/windows.rs'
+s = rd(W)
+if 'fn portun_show_notice' not in s:
+    s += '''
+/// Portun: cuadro de mensaje encima de todo, con el nombre del programa (aviso de la consola).
+pub fn portun_show_notice(text: &str) {
+    use winapi::um::winuser::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let title = wide(&crate::get_app_name());
+    let body = wide(text);
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), body.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
+    }
+}
+'''
+    wr(W, s); print('  escrito: portun_show_notice')
+else:
+    print('  ya aplicado: portun_show_notice')

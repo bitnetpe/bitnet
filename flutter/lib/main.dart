@@ -32,6 +32,19 @@ import 'models/platform_model.dart';
 
 /// Basic window and launch properties.
 int? kWindowId;
+
+// Portun: hay un envío de archivos soltados (de hace menos de 20 s) para este equipo
+bool _portunDropPending(String? id) {
+  if (id == null || id.isEmpty) return false;
+  try {
+    final raw = bind.mainGetLocalOption(key: 'portun-drop-$id');
+    if (raw.isEmpty) return false;
+    final t = ((jsonDecode(raw) as Map)['t'] as num).toInt();
+    return DateTime.now().millisecondsSinceEpoch - t < 20000;
+  } catch (_) {
+    return false;
+  }
+}
 WindowType? kWindowType;
 late List<String> kBootArgs;
 
@@ -254,6 +267,11 @@ void runMultiWindow(
     case kAppTypeDesktopFileTransfer:
       await restoreWindowPosition(WindowType.FileTransfer,
           windowId: kWindowId!);
+      // Portun: si se abrió para enviar archivos soltados sobre la sesión, no se muestra
+      if (_portunDropPending(argument['id'] as String?)) {
+        portunDropHidden = true;
+        return;
+      }
       break;
     case kAppTypeDesktopViewCamera:
       // If screen rect is set, the window will be moved to the target screen and then set fullscreen.

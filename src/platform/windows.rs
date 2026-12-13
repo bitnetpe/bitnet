@@ -4204,7 +4204,8 @@ pub fn try_remove_temp_update_files() {
             let path = entry.path();
             if let Some(file_name) = path.file_name().and_then(|n| n.to_str()) {
                 // Match downloaded installers, verified copies, and abandoned handoff scripts.
-                if (file_name.starts_with("rustdesk-")
+                let portun = format!("{}-", crate::get_app_name().to_lowercase()); // Portun
+                if ((file_name.starts_with("rustdesk-") || file_name.starts_with(&portun))
                     && (file_name.ends_with(".msi") || file_name.ends_with(".exe")))
                     || (file_name.starts_with("rustdesk_install_") && file_name.ends_with(".bat"))
                 {
@@ -5158,5 +5159,16 @@ pub fn portun_restart_service() {
         .spawn();
     if breakaway.is_err() {
         allow_err!(std::process::Command::new("cmd").args(["/c", &script]).creation_flags(flags).spawn());
+    }
+}
+
+/// Portun: cuadro de mensaje encima de todo, con el nombre del programa (aviso de la consola).
+pub fn portun_show_notice(text: &str) {
+    use winapi::um::winuser::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+    let title = wide(&crate::get_app_name());
+    let body = wide(text);
+    unsafe {
+        MessageBoxW(std::ptr::null_mut(), body.as_ptr(), title.as_ptr(), MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
     }
 }

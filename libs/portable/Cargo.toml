@@ -27,7 +27,7 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Copyright (c) BITNET S.A.C. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"
+LegalCopyright = "Copyright (c) BITNET. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"
 ProductName = "Portun"
 OriginalFilename = "portun.exe"
 FileDescription = "Portun"

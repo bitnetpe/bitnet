@@ -1,4 +1,4 @@
-"""Aplica los cambios de «Portun» (BITNET S.A.C.) a una copia del código de RustDesk (probado con la etiqueta 1.5.5).
+"""Aplica los cambios de «Portun» (BITNET) a una copia del código de RustDesk (probado con la etiqueta 1.5.5).
 
 Uso:  py -3.11 bitnet_patch.py <carpeta-de-rustdesk>
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 APP_NAME = 'Portun'
 PRODUCT = 'Portun'
-COMPANY = 'BITNET S.A.C.'
+COMPANY = 'BITNET'
 OLD_APP_NAMES = ['BitnetSoporte']                     # nombres anteriores: se migra su configuración
 WEB, PRIVACY, SOURCE = 'https://portun.net', 'https://portun.net/privacy', 'https://portun.net/source'
 OBS, COBRE, VERDE, MARFIL, ACERO = '0E1116', 'B8652A', '0F766E', 'F4F1EA', '5B6472'
@@ -443,7 +443,7 @@ else:
                   .marginSymmetric(vertical: 4.0),
               link('Source code is available here',
                   () => launchUrlString('@SOURCE@')),
-              Text('Copyright © BITNET S.A.C. Originally forked from RustDesk.',
+              Text('Copyright © BITNET. Originally forked from RustDesk.',
                       style: TextStyle(color: subtle, fontSize: 12))
                   .marginOnly(top: 12.0, bottom: 8.0),
             ],
@@ -789,7 +789,7 @@ jobs:
           set -euo pipefail
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
-          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET S.A.C."
+          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET"
           gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
 '''
 wr('.github/workflows/bitnet-release.yml', RELEASE_WF)

@@ -2736,7 +2736,7 @@ class _AboutState extends State<_About> {
                   .marginSymmetric(vertical: 4.0),
               link('Source code is available here',
                   () => launchUrlString('https://portun.net/source')),
-              Text('Copyright © BITNET S.A.C. Originally forked from RustDesk.',
+              Text('Copyright © BITNET. Originally forked from RustDesk.',
                       style: TextStyle(color: subtle, fontSize: 12))
                   .marginOnly(top: 12.0, bottom: 8.0),
             ],
