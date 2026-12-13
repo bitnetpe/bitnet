@@ -273,7 +273,7 @@ async fn start_hbbs_sync_async() {
                 let portun_monitor = crate::platform::is_installed();
                 #[cfg(windows)]
                 if portun_monitor {
-                    v["portun_caps"] = json!(["restart", "monitor"]);
+                    v["portun_caps"] = if crate::portun_exec::enabled() { json!(["restart", "monitor", "exec"]) } else { json!(["restart", "monitor"]) };
                     if let Some(m) = crate::portun_monitor::metrics_if_due() {
                         v["portun_metrics"] = m;
                     }
@@ -310,6 +310,34 @@ async fn start_hbbs_sync_async() {
                                 std::thread::spawn(move || {
                                     if let Err(e) = crate::platform::run_as_user(vec!["--portun-notice", &arg]) {
                                         log::warn!("Portun: no se pudo mostrar el aviso: {e}");
+                                    }
+                                });
+                            }
+                        }
+                        // Portun: scripts firmados por la consola (se comprueba firma, equipo, caducidad y repetición)
+                        #[cfg(windows)]
+                        if let Some(jobs) = rsp.remove("portun_exec").and_then(|j| serde_json::from_value::<Vec<crate::portun_exec::Job>>(j).ok()) {
+                            if portun_monitor {
+                                let result_url = inventory_url.replace("/api/portun_inventory", "/api/portun_exec_result");
+                                let (my_id, my_uuid) = (id.clone(), crate::encode64(hbb_common::get_uuid()));
+                                tokio::spawn(async move {
+                                    for job in jobs.into_iter().take(3) {
+                                        let mut body = match crate::portun_exec::verify(&job, &my_id) {
+                                            Ok(()) => {
+                                                let j = job.clone();
+                                                tokio::task::spawn_blocking(move || crate::portun_exec::run(&j)).await
+                                                    .unwrap_or_else(|_| json!({ "id": job.id, "exit": Value::Null, "error": "fallo interno" }))
+                                            }
+                                            Err(e) => {
+                                                log::warn!("Portun: orden {} rechazada: {e}", job.id);
+                                                json!({ "id": job.id, "exit": Value::Null, "error": format!("Rechazada por el equipo: {e}") })
+                                            }
+                                        };
+                                        body["rid"] = json!(my_id);
+                                        body["uuid"] = json!(my_uuid);
+                                        if let Err(e) = crate::post_request(result_url.clone(), body.to_string(), "").await {
+                                            log::warn!("Portun: no se pudo enviar el resultado del script: {e:?}");
+                                        }
                                     }
                                 });
                             }
