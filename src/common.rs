@@ -2849,8 +2849,12 @@ pub fn get_builtin_option(key: &str) -> String {
         .get(key)
         .cloned()
         .unwrap_or_default();
-    // Portun: políticas del instalador (consola) para estas dos opciones
-    if v.is_empty() && (key == "hide-network-settings" || key == "disable-change-id") {
+    // Portun: políticas del instalador (consola), si el programa no trae la opción incorporada
+    const PORTUN_POLICY_KEYS: &[&str] = &[
+        "hide-network-settings", "disable-change-id", "hide-security-settings", "disable-change-permanent-password",
+        "hide-stop-service", "hide-tray", "one-way-clipboard-redirection", "one-way-file-transfer",
+    ];
+    if v.is_empty() && PORTUN_POLICY_KEYS.contains(&key) {
         return config::Config::get_option(&format!("portun-{key}"));
     }
     v

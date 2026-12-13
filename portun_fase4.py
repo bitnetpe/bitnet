@@ -790,7 +790,7 @@ once('flutter/lib/desktop/widgets/remote_toolbar.dart', """  ToolbarState() {
     _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola""", 'Portun: anclada por defecto')
 once('flutter/lib/desktop/widgets/remote_toolbar.dart', """        _pin = RxBool(m['pin'] ?? false);""", """        _pin = RxBool(m['pin'] ?? true); // Portun""", "_pin = RxBool(m['pin'] ?? true); // Portun")
 
-print('22. políticas del generador de clientes de la consola: ocultar red e impedir cambiar el ID')
+print('22. políticas del generador de clientes de la consola (ajustes ocultos, contraseña fija, datos en un solo sentido...)')
 # La consola las envía con el latido como opciones «portun-<clave>»; valen si el programa no trae la incorporada.
 once('src/common.rs', """pub fn get_builtin_option(key: &str) -> String {
     config::BUILTIN_SETTINGS
@@ -806,8 +806,12 @@ once('src/common.rs', """pub fn get_builtin_option(key: &str) -> String {
         .get(key)
         .cloned()
         .unwrap_or_default();
-    // Portun: políticas del instalador (consola) para estas dos opciones
-    if v.is_empty() && (key == "hide-network-settings" || key == "disable-change-id") {
+    // Portun: políticas del instalador (consola), si el programa no trae la opción incorporada
+    const PORTUN_POLICY_KEYS: &[&str] = &[
+        "hide-network-settings", "disable-change-id", "hide-security-settings", "disable-change-permanent-password",
+        "hide-stop-service", "hide-tray", "one-way-clipboard-redirection", "one-way-file-transfer",
+    ];
+    if v.is_empty() && PORTUN_POLICY_KEYS.contains(&key) {
         return config::Config::get_option(&format!("portun-{key}"));
     }
     v
