@@ -41,7 +41,7 @@ TOUCHED = ['src/common.rs', 'src/core_main.rs', 'src/tray.rs', 'src/server/conne
            'libs/portable/Cargo.toml', 'libs/portable/src/res/label.png', 'libs/portable/src/res/spin.gif', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
            'src/server/input_service.rs', 'src/ui_session_interface.rs', 'src/flutter_ffi.rs', 'Cargo.toml',
            'flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart',
-           'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/remote_page.dart', 'flutter/lib/desktop/pages/file_manager_page.dart', 'flutter/lib/desktop/pages/install_page.dart',
+           'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/remote_page.dart', 'flutter/lib/desktop/pages/file_manager_page.dart', 'flutter/lib/desktop/pages/terminal_page.dart', 'flutter/lib/desktop/pages/install_page.dart',
            'flutter/lib/desktop/pages/connection_page.dart', 'flutter/lib/mobile/pages/connection_page.dart',
            'flutter/lib/mobile/pages/settings_page.dart', 'flutter/windows/runner/Runner.rc',
            'flutter/windows/runner/resources/app_icon.ico', 'flutter/assets/icon.svg', 'res/icon.ico', 'res/tray-icon.ico',
@@ -601,6 +601,8 @@ once(IP, "      if (printer.value) args += ' printer';\n",
 exec((Path(__file__).resolve().parent / 'portun_fase2.py').read_text(encoding='utf-8'))
 # Fase 3 (funciones nuevas): en portun_fase3.py.
 exec((Path(__file__).resolve().parent / 'portun_fase3.py').read_text(encoding='utf-8'))
+# Fase 4 (copiloto de IA, siempre a través de la consola): en portun_fase4.py.
+exec((Path(__file__).resolve().parent / 'portun_fase4.py').read_text(encoding='utf-8'))
 
 print('2. plantilla de configuración y generador')
 template = {

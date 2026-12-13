@@ -7,6 +7,7 @@ import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/models/terminal_mouse_handler.dart';
 import 'terminal_connection_manager.dart';
+import '../widgets/portun_terminal_ai.dart';
 
 class TerminalPage extends StatefulWidget {
   TerminalPage({
@@ -203,7 +204,7 @@ class _TerminalPageState extends State<TerminalPage>
     super.build(context);
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: LayoutBuilder(
+      body: Stack(children: [LayoutBuilder(
         builder: (context, constraints) {
           final heightPx = constraints.maxHeight;
           return TerminalMouseInteraction(
@@ -231,6 +232,21 @@ class _TerminalPageState extends State<TerminalPage>
           );
         },
       ),
+      // Portun: terminal asistida por IA (a través de la consola)
+      if (portunAiAvailable())
+        Positioned(
+          top: 6,
+          right: 18,
+          child: Tooltip(
+            message: portunT('Copiloto IA: proponer un comando', 'AI copilot: suggest a command'),
+            child: TextButton.icon(
+              onPressed: () => portunShowTerminalAi(context, widget.id, _terminalModel),
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: Text(portunT('Copiloto IA', 'AI copilot')),
+            ),
+          ),
+        ),
+      ]),
     );
   }
 

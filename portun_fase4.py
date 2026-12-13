@@ -1,0 +1,296 @@
+# Portun, fase 4: copiloto de IA en el programa (las llamadas a la IA las hace siempre la consola).
+# Lo ejecuta bitnet_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
+
+print('17. terminal asistida: botón «Copiloto IA» en la ventana de terminal (terminal_page.dart)')
+# El técnico describe la tarea; la consola (con su sesión de Portun) devuelve primero el texto exacto que mandará a la IA
+# y, si lo confirma, una propuesta de comando con su riesgo. El comando nunca se ejecuta solo: se copia o se escribe en
+# la terminal sin Enter (solo si es de una línea). Sin sesión iniciada en la consola, el botón no aparece.
+TERMINAL_AI = r"""// Portun: terminal asistida. La IA la llama la consola; aquí no hay claves ni se ejecuta nada solo.
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/models/terminal_model.dart';
+import '../../utils/http_service.dart' as http;
+
+/// Solo con sesión de técnico en la consola (sin ella el servidor no responde).
+bool portunAiAvailable() =>
+    bind.mainGetLocalOption(key: 'access_token').isNotEmpty;
+
+Future<void> portunShowTerminalAi(
+    BuildContext context, String peerId, TerminalModel model) {
+  return showDialog(
+      context: context,
+      builder: (_) => _PortunTerminalAi(peerId: peerId, model: model));
+}
+
+class _PortunTerminalAi extends StatefulWidget {
+  final String peerId;
+  final TerminalModel model;
+  const _PortunTerminalAi({required this.peerId, required this.model});
+  @override
+  State<_PortunTerminalAi> createState() => _PortunTerminalAiState();
+}
+
+class _PortunTerminalAiState extends State<_PortunTerminalAi> {
+  final _task = TextEditingController();
+  bool _withOutput = true;
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _draft;
+  Map<String, dynamic>? _suggestion;
+  String _sentTask = '';
+  String _sentOutput = '';
+
+  String get _id =>
+      widget.peerId.split('@').first.replaceAll(RegExp(r'\D'), '');
+
+  String _recentOutput() {
+    final lines = widget.model.terminal.buffer
+        .getText()
+        .split('\n')
+        .map((l) => l.trimRight())
+        .toList();
+    while (lines.isNotEmpty && lines.last.isEmpty) {
+      lines.removeLast();
+    }
+    final s = lines.sublist(lines.length > 40 ? lines.length - 40 : 0).join('\n');
+    return s.length > 7000 ? s.substring(s.length - 7000) : s;
+  }
+
+  Future<Map<String, dynamic>?> _post(Map<String, dynamic> body) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final url = await bind.mainGetApiServer();
+      final r = await http.post(Uri.parse('$url/api/portun_ai/terminal'),
+          headers: {...getHttpHeaders(), 'Content-Type': 'application/json'},
+          body: jsonEncode(body));
+      final data = jsonDecode(decode_http_response(r));
+      if (r.statusCode != 200 || data is! Map || data['error'] != null) {
+        _error = (data is Map ? data['error'] : null)?.toString() ??
+            'HTTP ${r.statusCode}';
+        return null;
+      }
+      return Map<String, dynamic>.from(data);
+    } catch (e) {
+      _error = portunT('No se pudo contactar con la consola: $e',
+          'Could not reach the console: $e');
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _prepare() async {
+    final task = _task.text.trim();
+    if (task.isEmpty) {
+      setState(() => _error = portunT(
+          'Describa qué quiere hacer.', 'Describe what you want to do.'));
+      return;
+    }
+    final output = _withOutput ? _recentOutput() : '';
+    _suggestion = null;
+    final d = await _post({'id': _id, 'task': task, 'output': output});
+    if (d != null && mounted) {
+      setState(() {
+        _draft = Map<String, dynamic>.from(d['draft']);
+        _sentTask = task;
+        _sentOutput = output;
+      });
+    }
+  }
+
+  Future<void> _send() async {
+    final d = await _post({
+      'id': _id,
+      'task': _sentTask,
+      'output': _sentOutput,
+      'hash': _draft!['hash']
+    });
+    if (d != null && mounted) {
+      setState(() => _suggestion = Map<String, dynamic>.from(d['suggestion']));
+    }
+  }
+
+  Widget _box(String text, {double maxHeight = 180}) => Container(
+        width: double.infinity,
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).dividerColor),
+            borderRadius: BorderRadius.circular(6)),
+        child: SingleChildScrollView(
+            child: SelectableText(text,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _suggestion;
+    final cmd = (s?['command'] ?? '').toString();
+    final risk = (s?['risk'] ?? '').toString();
+    final riskColor = risk == 'lectura'
+        ? Colors.green
+        : risk == 'peligroso'
+            ? Colors.red
+            : Colors.orange;
+    final riskText = risk == 'lectura'
+        ? portunT('Solo consulta', 'Read only')
+        : risk == 'peligroso'
+            ? portunT('Peligroso: revíselo con calma', 'Dangerous: review it carefully')
+            : portunT('Cambia algo en el equipo', 'Changes something on the device');
+    final warnings = ((s?['warnings'] as List?) ?? []).join(' ');
+    return AlertDialog(
+      title: Row(children: [
+        const Icon(Icons.auto_awesome, size: 20),
+        const SizedBox(width: 8),
+        Text(portunT('Copiloto IA', 'AI copilot')),
+      ]),
+      content: SizedBox(
+        width: 560,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(portunT(
+                  'Describa lo que quiere hacer y la IA propondrá un comando de PowerShell. No se ejecuta nada solo.',
+                  'Describe what you want to do and the AI will suggest a PowerShell command. Nothing runs on its own.')),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _task,
+                maxLines: 3,
+                maxLength: 2000,
+                autofocus: true,
+                decoration: InputDecoration(
+                    labelText: portunT('Qué quiere hacer', 'What do you want to do')),
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: _withOutput,
+                onChanged: (v) => setState(() => _withOutput = v ?? false),
+                title: Text(portunT(
+                    'Incluir las últimas 40 líneas de la terminal',
+                    'Include the last 40 terminal lines')),
+              ),
+              if (_draft != null) ...[
+                Text(portunT(
+                    'Esto es exactamente lo que se enviará a ${_draft!['provider']} (${_draft!['model']}):',
+                    'This is exactly what will be sent to ${_draft!['provider']} (${_draft!['model']}):')),
+                const SizedBox(height: 4),
+                _box(_draft!['text'].toString()),
+                const SizedBox(height: 8),
+              ],
+              if (_error != null)
+                Text(_error!, style: const TextStyle(color: Colors.red)),
+              if (s != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: riskColor.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(6)),
+                  child: Text(
+                      warnings.isEmpty ? riskText : '$riskText. $warnings',
+                      style: TextStyle(color: riskColor)),
+                ),
+                const SizedBox(height: 8),
+                if (cmd.isNotEmpty) _box(cmd, maxHeight: 140),
+                if (cmd.isEmpty)
+                  Text(portunT('La IA no propuso ningún comando.',
+                      'The AI did not suggest any command.')),
+                const SizedBox(height: 8),
+                SelectableText((s['explanation'] ?? '').toString()),
+                const SizedBox(height: 8),
+                Text(
+                    portunT(
+                        'Generado por IA: léalo entero antes de ejecutarlo.',
+                        'AI generated: read it fully before running it.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(portunT('Cerrar', 'Close'))),
+        if (s != null && cmd.isNotEmpty)
+          TextButton(
+              onPressed: () =>
+                  Clipboard.setData(ClipboardData(text: cmd)),
+              child: Text(portunT('Copiar', 'Copy'))),
+        if (s != null && cmd.isNotEmpty && !cmd.trim().contains('\n'))
+          TextButton(
+              onPressed: () {
+                widget.model.pasteText(cmd.trim()); // sin Enter
+                Navigator.of(context).pop();
+              },
+              child: Text(portunT('Escribir en la terminal (sin Enter)',
+                  'Type into terminal (no Enter)'))),
+        TextButton(
+            onPressed: _busy ? null : _prepare,
+            child: Text(_draft == null
+                ? portunT('Preparar', 'Prepare')
+                : portunT('Preparar de nuevo', 'Prepare again'))),
+        if (_draft != null && s == null)
+          ElevatedButton(
+              onPressed: _busy ? null : _send,
+              child: Text(portunT('Enviar a la IA', 'Send to AI'))),
+      ],
+    );
+  }
+}
+"""
+TA = 'flutter/lib/desktop/widgets/portun_terminal_ai.dart'
+if ((rd(TA) if (root / TA).exists() else '') != TERMINAL_AI.lstrip('\n')):
+    wr(TA, TERMINAL_AI.lstrip('\n')); print(f'  escrito: {TA}')
+else:
+    print(f'  ya aplicado: {TA}')
+
+TP = 'flutter/lib/desktop/pages/terminal_page.dart'
+once(TP, "import 'terminal_connection_manager.dart';\n",
+     "import 'terminal_connection_manager.dart';\nimport '../widgets/portun_terminal_ai.dart';\n",
+     "import '../widgets/portun_terminal_ai.dart';")
+once(TP, """      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final heightPx = constraints.maxHeight;""",
+     """      body: Stack(children: [LayoutBuilder(
+        builder: (context, constraints) {
+          final heightPx = constraints.maxHeight;""",
+     'body: Stack(children: [LayoutBuilder(')
+once(TP, """        },
+      ),
+    );
+  }
+
+  @override
+  bool get wantKeepAlive => true;""",
+     """        },
+      ),
+      // Portun: terminal asistida por IA (a través de la consola)
+      if (portunAiAvailable())
+        Positioned(
+          top: 6,
+          right: 18,
+          child: Tooltip(
+            message: portunT('Copiloto IA: proponer un comando', 'AI copilot: suggest a command'),
+            child: TextButton.icon(
+              onPressed: () => portunShowTerminalAi(context, widget.id, _terminalModel),
+              icon: const Icon(Icons.auto_awesome, size: 16),
+              label: Text(portunT('Copiloto IA', 'AI copilot')),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  @override
+  bool get wantKeepAlive => true;""",
+     'portunShowTerminalAi(context, widget.id, _terminalModel)')
