@@ -270,9 +270,16 @@ async fn start_hbbs_sync_async() {
                 v["modified_at"] = json!(modified_at);
                 // Portun: lo que este programa sabe hacer si la consola lo pide
                 #[cfg(windows)]
-                if crate::platform::is_installed() {
-                    v["portun_caps"] = json!(["restart"]);
+                let portun_monitor = crate::platform::is_installed();
+                #[cfg(windows)]
+                if portun_monitor {
+                    v["portun_caps"] = json!(["restart", "monitor"]);
+                    if let Some(m) = crate::portun_monitor::metrics_if_due() {
+                        v["portun_metrics"] = m;
+                    }
                 }
+                #[cfg(windows)]
+                let inventory_url = url.replace("/api/heartbeat", "/api/portun_inventory");
                 let response = crate::post_request(url, v.to_string(), "").await;
                 if let Err(err) = &response {
                     hbb_common::throttled_log!(API_LOG_INTERVAL, warn, "Heartbeat failed: {err:?}");
@@ -306,6 +313,23 @@ async fn start_hbbs_sync_async() {
                                     }
                                 });
                             }
+                        }
+                        // Portun: inventario de software y actualizaciones (a pedido o cada 12 h)
+                        #[cfg(windows)]
+                        if portun_monitor && crate::portun_monitor::inventory_begin(rsp.remove("portun_scan").is_some()) {
+                            let (inv_id, inv_uuid) = (id.clone(), crate::encode64(hbb_common::get_uuid()));
+                            let inventory_url = inventory_url.clone();
+                            tokio::spawn(async move {
+                                if let Ok(mut body) = tokio::task::spawn_blocking(crate::portun_monitor::collect_inventory).await {
+                                    body["id"] = json!(inv_id);
+                                    body["uuid"] = json!(inv_uuid);
+                                    match crate::post_request(inventory_url, body.to_string(), "").await {
+                                        Ok(r) => log::info!("Portun: inventario enviado: {}", r.chars().take(80).collect::<String>()),
+                                        Err(e) => log::warn!("Portun: no se pudo enviar el inventario: {e:?}"),
+                                    }
+                                }
+                                crate::portun_monitor::inventory_done();
+                            });
                         }
                         // Portun: la consola pide reiniciar el servicio de este equipo
                         if rsp.remove("portun_restart").is_some() {
