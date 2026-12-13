@@ -23,6 +23,7 @@ field('rs').value = q.get('rs') ?? import.meta.env.VITE_DEV_RS ?? `${location.pr
 field('relay').value = q.get('relay') ?? import.meta.env.VITE_DEV_RELAY ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/relay`;
 field('key').value = q.get('key') ?? saved.key ?? import.meta.env.VITE_DEV_KEY ?? '';
 const myName = q.get('name') || 'Técnico (web)';
+let autoOpened = false;
 
 let session: Session | null = null;
 let restarting = false;
@@ -147,6 +148,12 @@ function startSession(reuse: Credential | null) {
       if ($<HTMLInputElement>('block').checked) session?.blockInput(true);
       if (policy === 'always' || recBox().checked) void startRec();
       canvas.focus();
+      // ?open=files|terminal (desde la consola): abre «Archivos» o la terminal una vez conectado
+      if (!autoOpened) {
+        autoOpened = true;
+        if (q.get('open') === 'files') openFiles();
+        else if (q.get('open') === 'terminal') openTerminal();
+      }
     },
     frame: (f) => {
       if (canvas.width !== f.displayWidth || canvas.height !== f.displayHeight) {

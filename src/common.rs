@@ -2843,12 +2843,17 @@ pub fn get_hwid() -> Bytes {
 
 #[inline]
 pub fn get_builtin_option(key: &str) -> String {
-    config::BUILTIN_SETTINGS
+    let v = config::BUILTIN_SETTINGS
         .read()
         .unwrap()
         .get(key)
         .cloned()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // Portun: políticas del instalador (consola) para estas dos opciones
+    if v.is_empty() && (key == "hide-network-settings" || key == "disable-change-id") {
+        return config::Config::get_option(&format!("portun-{key}"));
+    }
+    v
 }
 
 #[inline]

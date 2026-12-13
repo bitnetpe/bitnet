@@ -789,3 +789,26 @@ once('flutter/lib/desktop/widgets/remote_toolbar.dart', """  ToolbarState() {
     _pin = RxBool(false);""", """  ToolbarState() {
     _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola""", 'Portun: anclada por defecto')
 once('flutter/lib/desktop/widgets/remote_toolbar.dart', """        _pin = RxBool(m['pin'] ?? false);""", """        _pin = RxBool(m['pin'] ?? true); // Portun""", "_pin = RxBool(m['pin'] ?? true); // Portun")
+
+print('22. políticas del generador de clientes de la consola: ocultar red e impedir cambiar el ID')
+# La consola las envía con el latido como opciones «portun-<clave>»; valen si el programa no trae la incorporada.
+once('src/common.rs', """pub fn get_builtin_option(key: &str) -> String {
+    config::BUILTIN_SETTINGS
+        .read()
+        .unwrap()
+        .get(key)
+        .cloned()
+        .unwrap_or_default()
+}""", """pub fn get_builtin_option(key: &str) -> String {
+    let v = config::BUILTIN_SETTINGS
+        .read()
+        .unwrap()
+        .get(key)
+        .cloned()
+        .unwrap_or_default();
+    // Portun: políticas del instalador (consola) para estas dos opciones
+    if v.is_empty() && (key == "hide-network-settings" || key == "disable-change-id") {
+        return config::Config::get_option(&format!("portun-{key}"));
+    }
+    v
+}""", '// Portun: políticas del instalador')
