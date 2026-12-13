@@ -5577,6 +5577,10 @@ impl Connection<'_> {
         // But it's not necessary now and we have to consider two audio services(client, server).
         crate::audio_service::set_voice_call_input_device(None, true);
         log::info!("#{} Connection closed: {}", self.inner.id(), reason);
+        // Portun: contraseña temporal nueva al terminar cada sesión (Ajustes → Seguridad → Contraseña).
+        if self.authorized && Config::get_option("portun-rotate-password") == "Y" {
+            hbb_common::password_security::update_temporary_password();
+        }
         if lock
             && self.lock_after_session_end
             && self.keyboard

@@ -897,6 +897,29 @@ class _GeneralState extends State<_General> {
                   .marginOnly(left: 5),
             ],
           ).marginOnly(left: _kContentHMargin),
+        // Portun: borrar grabaciones antiguas
+        Row(children: [
+          Text(portunT('Borrar grabaciones con más de', 'Delete recordings older than')),
+          ComboBox(
+            keys: const ['0', '7', '30', '90', '180'],
+            values: [
+              portunT('nunca', 'never'),
+              portunT('7 días', '7 days'),
+              portunT('30 días', '30 days'),
+              portunT('90 días', '90 days'),
+              portunT('180 días', '180 days'),
+            ],
+            initialKey: () {
+              final v = bind.mainGetLocalOption(key: 'portun-rec-retention-days');
+              return ['7', '30', '90', '180'].contains(v) ? v : '0';
+            }(),
+            onChanged: (key) async {
+              await bind.mainSetLocalOption(
+                  key: 'portun-rec-retention-days', value: key == '0' ? '' : key);
+              portunCleanRecordings();
+            },
+          ).marginOnly(left: 10),
+        ]).marginOnly(left: _kContentHMargin, top: 6),
       ]);
     });
   }
@@ -1437,6 +1460,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
               initialKey: modeInitialKey,
               onChanged: (key) => model.setApproveMode(key),
             ).marginOnly(left: _kContentHMargin),
+            // Portun
+            _OptionCheckBox(
+                context,
+                portunT('Nueva contraseña temporal después de cada sesión',
+                    'New one-time password after each session'),
+                'portun-rotate-password',
+                enabled: !locked),
             if (usePassword) radios[0],
             if (usePassword)
               _SubLabeledWidget(

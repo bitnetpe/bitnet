@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Directory, File; // Portun
 import 'dart:convert';
 import 'dart:math';
 
@@ -4343,4 +4344,49 @@ Widget? buildAvatarWidget({
       errorBuilder: (_, __, ___) => fallback ?? SizedBox.shrink(),
     ),
   );
+}
+
+/// Portun: borra las grabaciones (y su registro .json) más antiguas que los días elegidos en Ajustes → General →
+/// Grabación. Solo archivos de vídeo y .json, sin entrar en subcarpetas; lo que no se pueda borrar se deja.
+Timer? _portunRecCleanTimer;
+void portunStartRecordingCleanup() {
+  if (_portunRecCleanTimer != null) return;
+  portunCleanRecordings();
+  _portunRecCleanTimer =
+      Timer.periodic(const Duration(hours: 6), (_) => portunCleanRecordings());
+}
+
+Future<void> portunCleanRecordings() async {
+  final days =
+      int.tryParse(bind.mainGetLocalOption(key: 'portun-rec-retention-days')) ?? 0;
+  if (days <= 0) return;
+  final limit = DateTime.now().subtract(Duration(days: days));
+  final dirs = <String>{bind.mainVideoSaveDirectory(root: false)};
+  if (isWindows && bind.mainIsInstalled()) {
+    dirs.add(bind.mainVideoSaveDirectory(root: true));
+  }
+  var n = 0;
+  for (final d in dirs) {
+    try {
+      final dir = Directory(d);
+      if (d.isEmpty || !await dir.exists()) continue;
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is! File) continue;
+        final name = e.path.toLowerCase();
+        if (!(name.endsWith('.webm') ||
+            name.endsWith('.mp4') ||
+            name.endsWith('.mkv') ||
+            name.endsWith('.json'))) continue;
+        try {
+          if ((await e.lastModified()).isBefore(limit)) {
+            await e.delete();
+            n++;
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('portun-rec-clean: $e');
+    }
+  }
+  if (n > 0) debugPrint('portun-rec-clean: $n archivo(s) borrados');
 }

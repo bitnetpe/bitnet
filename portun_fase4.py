@@ -667,3 +667,119 @@ once(HP, """                          onHover: (value) => editHover.value = valu
                       ),
                     ]).marginOnly(bottom: 4),
                 ],""", 'Portun: accesos visibles a la contraseña fija')
+
+print('20. ajustes: contraseña temporal nueva tras cada sesión y borrado de grabaciones antiguas')
+# Contraseña: la cambia el servicio al cerrarse cada sesión autorizada, si está activada la opción (de servidor).
+once('src/server/connection.rs', """        log::info!("#{} Connection closed: {}", self.inner.id(), reason);
+""", """        log::info!("#{} Connection closed: {}", self.inner.id(), reason);
+        // Portun: contraseña temporal nueva al terminar cada sesión (Ajustes → Seguridad → Contraseña).
+        if self.authorized && Config::get_option("portun-rotate-password") == "Y" {
+            hbb_common::password_security::update_temporary_password();
+        }
+""", 'portun-rotate-password')
+SP = 'flutter/lib/desktop/pages/desktop_setting_page.dart'
+once(SP, """              onChanged: (key) => model.setApproveMode(key),
+            ).marginOnly(left: _kContentHMargin),""", """              onChanged: (key) => model.setApproveMode(key),
+            ).marginOnly(left: _kContentHMargin),
+            // Portun
+            _OptionCheckBox(
+                context,
+                portunT('Nueva contraseña temporal después de cada sesión',
+                    'New one-time password after each session'),
+                'portun-rotate-password',
+                enabled: !locked),""", "'portun-rotate-password'")
+# Grabaciones: opción local (días); se borran al abrir Portun y cada 6 horas. Solo vídeos y sus registros .json.
+once(SP, """          ).marginOnly(left: _kContentHMargin),
+      ]);
+    });
+  }
+
+  Widget language() {""", """          ).marginOnly(left: _kContentHMargin),
+        // Portun: borrar grabaciones antiguas
+        Row(children: [
+          Text(portunT('Borrar grabaciones con más de', 'Delete recordings older than')),
+          ComboBox(
+            keys: const ['0', '7', '30', '90', '180'],
+            values: [
+              portunT('nunca', 'never'),
+              portunT('7 días', '7 days'),
+              portunT('30 días', '30 days'),
+              portunT('90 días', '90 days'),
+              portunT('180 días', '180 days'),
+            ],
+            initialKey: () {
+              final v = bind.mainGetLocalOption(key: 'portun-rec-retention-days');
+              return ['7', '30', '90', '180'].contains(v) ? v : '0';
+            }(),
+            onChanged: (key) async {
+              await bind.mainSetLocalOption(
+                  key: 'portun-rec-retention-days', value: key == '0' ? '' : key);
+              portunCleanRecordings();
+            },
+          ).marginOnly(left: 10),
+        ]).marginOnly(left: _kContentHMargin, top: 6),
+      ]);
+    });
+  }
+
+  Widget language() {""", '// Portun: borrar grabaciones antiguas')
+CM = 'flutter/lib/common.dart'
+once(CM, "import 'dart:async';\n", "import 'dart:async';\nimport 'dart:io' show Directory, File; // Portun\n",
+     "import 'dart:io' show Directory, File; // Portun")
+s_cm = rd(CM)
+if 'void portunCleanRecordings(' in s_cm: print(f'  ya aplicado: {CM} (grabaciones)')
+else:
+    wr(CM, s_cm.rstrip('\n') + """
+
+/// Portun: borra las grabaciones (y su registro .json) más antiguas que los días elegidos en Ajustes → General →
+/// Grabación. Solo archivos de vídeo y .json, sin entrar en subcarpetas; lo que no se pueda borrar se deja.
+Timer? _portunRecCleanTimer;
+void portunStartRecordingCleanup() {
+  if (_portunRecCleanTimer != null) return;
+  portunCleanRecordings();
+  _portunRecCleanTimer =
+      Timer.periodic(const Duration(hours: 6), (_) => portunCleanRecordings());
+}
+
+Future<void> portunCleanRecordings() async {
+  final days =
+      int.tryParse(bind.mainGetLocalOption(key: 'portun-rec-retention-days')) ?? 0;
+  if (days <= 0) return;
+  final limit = DateTime.now().subtract(Duration(days: days));
+  final dirs = <String>{bind.mainVideoSaveDirectory(root: false)};
+  if (isWindows && bind.mainIsInstalled()) {
+    dirs.add(bind.mainVideoSaveDirectory(root: true));
+  }
+  var n = 0;
+  for (final d in dirs) {
+    try {
+      final dir = Directory(d);
+      if (d.isEmpty || !await dir.exists()) continue;
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is! File) continue;
+        final name = e.path.toLowerCase();
+        if (!(name.endsWith('.webm') ||
+            name.endsWith('.mp4') ||
+            name.endsWith('.mkv') ||
+            name.endsWith('.json'))) continue;
+        try {
+          if ((await e.lastModified()).isBefore(limit)) {
+            await e.delete();
+            n++;
+          }
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('portun-rec-clean: $e');
+    }
+  }
+  if (n > 0) debugPrint('portun-rec-clean: $n archivo(s) borrados');
+}
+"""); print(f'  cambiado: {CM} (grabaciones)')
+HP = 'flutter/lib/desktop/pages/desktop_home_page.dart'
+once(HP, """  void initState() {
+    super.initState();
+    _updateTimer = periodic_immediate(""", """  void initState() {
+    super.initState();
+    portunStartRecordingCleanup(); // Portun
+    _updateTimer = periodic_immediate(""", 'portunStartRecordingCleanup(); // Portun')
