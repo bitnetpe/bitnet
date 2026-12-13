@@ -251,7 +251,7 @@ class ToolbarState {
   bool _isInitializing = false;
 
   ToolbarState() {
-    _pin = RxBool(false);
+    _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola
     final s = bind.getLocalFlutterOption(k: kOptionRemoteMenubarState);
     if (s.isEmpty) {
       return;
@@ -260,7 +260,7 @@ class ToolbarState {
     try {
       final m = jsonDecode(s);
       if (m != null) {
-        _pin = RxBool(m['pin'] ?? false);
+        _pin = RxBool(m['pin'] ?? true); // Portun
       }
     } catch (e) {
       debugPrint('Failed to decode toolbar state ${e.toString()}');

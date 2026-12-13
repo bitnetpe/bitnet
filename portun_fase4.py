@@ -783,3 +783,9 @@ once(HP, """  void initState() {
     super.initState();
     portunStartRecordingCleanup(); // Portun
     _updateTimer = periodic_immediate(""", 'portunStartRecordingCleanup(); // Portun')
+
+print('21. barra de la sesión fija por defecto (anclada; se puede desanclar con la chincheta)')
+once('flutter/lib/desktop/widgets/remote_toolbar.dart', """  ToolbarState() {
+    _pin = RxBool(false);""", """  ToolbarState() {
+    _pin = RxBool(true); // Portun: anclada por defecto, no se oculta sola""", 'Portun: anclada por defecto')
+once('flutter/lib/desktop/widgets/remote_toolbar.dart', """        _pin = RxBool(m['pin'] ?? false);""", """        _pin = RxBool(m['pin'] ?? true); // Portun""", "_pin = RxBool(m['pin'] ?? true); // Portun")
