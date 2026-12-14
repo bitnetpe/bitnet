@@ -1,5 +1,5 @@
 # Portun, fase 4: copiloto de IA en el programa (las llamadas a la IA las hace siempre la consola).
-# Lo ejecuta bitnet_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
+# Lo ejecuta portun_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
 
 print('17. terminal asistida: botón «Copiloto IA» en la ventana de terminal (terminal_page.dart)')
 # El técnico describe la tarea; la consola (con su sesión de Portun) devuelve primero el texto exacto que mandará a la IA

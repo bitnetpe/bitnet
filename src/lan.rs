@@ -104,9 +104,9 @@ pub fn send_wol(id: String) {
     }
 }
 
-/// Bitnet: interfaces de red de este equipo (MAC, IPv4 y prefijo) para la consola: con ellas sabe qué equipo
+/// Portun: interfaces de red de este equipo (MAC, IPv4 y prefijo) para la consola: con ellas sabe qué equipo
 /// encendido comparte red con uno apagado y le pide el encendido remoto (Wake-on-LAN).
-pub fn bitnet_lan_interfaces() -> Vec<serde_json::Value> {
+pub fn portun_lan_interfaces() -> Vec<serde_json::Value> {
     let mut out = vec![];
     for interface in default_net::get_interfaces() {
         let Some(mac) = interface.mac_addr else { continue };
@@ -125,8 +125,8 @@ pub fn bitnet_lan_interfaces() -> Vec<serde_json::Value> {
     out
 }
 
-/// Bitnet: la consola pide a este equipo que encienda otros de su red: paquete mágico por cada interfaz IPv4.
-pub fn bitnet_send_wol(macs: &[String]) {
+/// Portun: la consola pide a este equipo que encienda otros de su red: paquete mágico por cada interfaz IPv4.
+pub fn portun_send_wol(macs: &[String]) {
     let interfaces = default_net::get_interfaces();
     for mac in macs.iter().take(8) {
         let Ok(mac_addr) = mac.parse() else { continue };
@@ -135,7 +135,7 @@ pub fn bitnet_send_wol(macs: &[String]) {
                 if ipv4.addr.is_loopback() {
                     continue;
                 }
-                log::info!("Bitnet: encendido remoto de {mac} desde {}", ipv4.addr);
+                log::info!("Portun: encendido remoto de {mac} desde {}", ipv4.addr);
                 allow_err!(wol::send_wol(mac_addr, None, Some(IpAddr::V4(ipv4.addr))));
             }
         }

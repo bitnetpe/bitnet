@@ -50,5 +50,36 @@ jobs:
           set -euo pipefail
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
-          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET"
+          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © Portun"
           gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+
+      # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
+      # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
+      - name: Publicar en GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          VER: ${{ steps.files.outputs.ver }}
+          TAG: ${{ steps.files.outputs.tag }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [ -n "$GITLAB_TOKEN" ] || { echo "Falta el secreto GITLAB_TOKEN (token del proyecto de GitLab con permiso api)"; exit 1; }
+          api="https://gitlab.com/api/v4/projects/portun%2Fportun"
+          pkg="$api/packages/generic/portun/$VER"
+          cd out
+          for f in portun-*.exe SHA256SUMS.txt; do
+            curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
+            echo "subido: $f"
+          done
+          links=$(for f in portun-*.exe SHA256SUMS.txt; do
+            case "$f" in
+              portun-qs-*) fixed=portun-qs-windows.exe ;;
+              portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
+              *) fixed=SHA256SUMS.txt ;;
+            esac
+            jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'
+          done | jq -s .)
+          desc="Portun $VER para Windows x64. Código fuente de esta versión: commit $SHA. Basado en RustDesk (AGPL-3.0); ver PORTUN.md. Huellas SHA-256 en SHA256SUMS.txt."
+          body=$(jq -n --arg tag "$TAG" --arg ref "$SHA" --arg name "Portun $VER" --arg desc "$desc" --argjson links "$links"             '{tag_name: $tag, ref: $ref, name: $name, description: $desc, assets: {links: $links}}')
+          curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" -d "$body" "$api/releases" > release.json
+          echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"

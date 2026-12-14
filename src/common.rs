@@ -2516,13 +2516,13 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
 }
 
 pub fn load_custom_client() {
-    // Bitnet: configuración compilada dentro del programa (res/bitnet-client.json, rellenada
-    // en la compilación con el servidor de Bitnet). Va primero: un custom.txt firmado la ampliaría.
+    // Portun: configuración compilada dentro del programa (res/portun-client.json, rellenada
+    // en la compilación con el servidor de Portun). Va primero: un custom.txt firmado la ampliaría.
     match serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(include_str!(
-        "../res/bitnet-client.json"
+        "../res/portun-client.json"
     )) {
         Ok(data) => apply_custom_client(data),
-        Err(e) => log::error!("Bitnet: configuración interna no válida: {}", e),
+        Err(e) => log::error!("Portun: configuración interna no válida: {}", e),
     }
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
@@ -2646,7 +2646,7 @@ pub fn read_custom_client(config: &str) {
 
 /// Portun: nombres anteriores del programa. Su configuración (con el ID y las claves del equipo) se copia la
 /// primera vez que Portun arranca en cada perfil (el del servicio y el de cada usuario). La antigua no se borra.
-pub const PORTUN_OLD_APP_NAMES: &[&str] = &["BitnetSoporte"];
+pub const PORTUN_OLD_APP_NAMES: &[&str] = &[];
 /// Marca que deja la migración junto a la configuración: la importación del instalador no debe pisar ese ID.
 pub const PORTUN_MIGRATED_MARK: &str = "portun-migrated";
 
@@ -2766,7 +2766,7 @@ pub fn portun_logs_body(id: &str) -> serde_json::Value {
     })
 }
 
-/// Bitnet: aplica una configuración de cliente personalizado ya comprobada
+/// Portun: aplica una configuración de cliente personalizado ya comprobada
 /// (la firmada de custom.txt o la compilada dentro del programa).
 pub fn apply_custom_client(mut data: std::collections::HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {

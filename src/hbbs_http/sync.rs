@@ -159,8 +159,8 @@ async fn start_hbbs_sync_async() {
                 if need_upload {
                     v["version"] = json!(crate::VERSION);
                     v["app_name"] = json!(crate::get_app_name());
-                    // Bitnet: MAC e IP de cada interfaz, para el encendido remoto desde la consola
-                    v["lan"] = json!(crate::lan::bitnet_lan_interfaces());
+                    // Portun: MAC e IP de cada interfaz, para el encendido remoto desde la consola
+                    v["lan"] = json!(crate::lan::portun_lan_interfaces());
                     v["id"] = json!(id);
                     v["uuid"] = json!(crate::encode64(hbb_common::get_uuid()));
                     let ab_name = Config::get_option(keys::OPTION_PRESET_ADDRESS_BOOK_NAME);
@@ -296,10 +296,10 @@ async fn start_hbbs_sync_async() {
                                     SENDER.lock().unwrap().send(conns).ok();
                                 }
                         }
-                        // Bitnet: la consola pide encender equipos apagados de esta misma red (Wake-on-LAN)
+                        // Portun: la consola pide encender equipos apagados de esta misma red (Wake-on-LAN)
                         if let Some(wol) = rsp.remove("wol") {
                             if let Ok(macs) = serde_json::from_value::<Vec<String>>(wol) {
-                                std::thread::spawn(move || crate::lan::bitnet_send_wol(&macs));
+                                std::thread::spawn(move || crate::lan::portun_send_wol(&macs));
                             }
                         }
                         // Portun: la consola avisa que un técnico va a conectarse

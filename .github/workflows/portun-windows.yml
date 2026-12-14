@@ -1,4 +1,4 @@
-# Generado por bitnet_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.
+# Generado por portun_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.
 name: Portun - Windows x64
 
 on:
@@ -9,7 +9,7 @@ on:
         default: true
       upload-tag:
         type: string
-        default: "bitnet"
+        default: "portun"
       publish-update-metadata:
         type: boolean
         default: false
@@ -189,7 +189,7 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
-      - name: Bitnet - asegurar unzip
+      - name: Portun - asegurar unzip
         shell: bash
         run: |
           command -v unzip || choco install unzip -y --no-progress
@@ -335,14 +335,14 @@ jobs:
         shell: bash
         run: echo "SODIUM_LIB_DIR=$VCPKG_ROOT/installed/${{ matrix.job.vcpkg-triplet }}/lib" >> "$GITHUB_ENV"
 
-      - name: Bitnet - configuración interna (servidor desde los secretos)
+      - name: Portun - configuración interna (servidor desde los secretos)
         shell: bash
         env:
-          BITNET_ID_SERVER: ${{ secrets.BITNET_ID_SERVER }}
-          BITNET_RELAY_SERVER: ${{ secrets.BITNET_RELAY_SERVER }}
-          BITNET_API_SERVER: ${{ secrets.BITNET_API_SERVER }}
-          BITNET_KEY: ${{ secrets.BITNET_KEY }}
-        run: python3 res/bitnet_config.py res/bitnet-client.json
+          PORTUN_ID_SERVER: ${{ secrets.PORTUN_ID_SERVER }}
+          PORTUN_RELAY_SERVER: ${{ secrets.PORTUN_RELAY_SERVER }}
+          PORTUN_API_SERVER: ${{ secrets.PORTUN_API_SERVER }}
+          PORTUN_KEY: ${{ secrets.PORTUN_KEY }}
+        run: python3 res/portun_config.py res/portun-client.json
 
       - name: Build rustdesk
         run: |
@@ -495,7 +495,7 @@ jobs:
         run: |
           BASE_URL=${{ env.SIGN_BASE_URL }} SECRET_KEY=${{ secrets.SIGN_SECRET_KEY }} python3 res/job.py sign_files ./SignOutput
 
-      - name: Bitnet - nombre final y huella
+      - name: Portun - nombre final y huella
         shell: bash
         run: |
           mv ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe
@@ -503,7 +503,7 @@ jobs:
           cp ./SignOutput/portun-${{ env.VERSION }}-${{ matrix.job.arch }}.exe ./SignOutput/portun-qs-${{ env.VERSION }}.exe
           cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
 
-      - name: Bitnet - subir instalador
+      - name: Portun - subir instalador
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: portun-windows-${{ matrix.job.arch }}

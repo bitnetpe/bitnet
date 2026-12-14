@@ -2,14 +2,14 @@
 
 **Tus llaves. Tus servidores. Tu control.** — https://portun.net
 
-Portun es el programa de escritorio remoto de BITNET. Es **RustDesk 1.5.5** con cambios,
-todos generados por `bitnet_patch.py` (en este repositorio): nombre e iconos de Portun, servidor fijo
-dentro del programa, migración desde el nombre anterior («Bitnet Soporte»), «Acerca de» con los avisos legales,
-y compilación solo de Windows x64 (`.github/workflows/bitnet-windows.yml`).
+Portun es un programa de escritorio remoto. Es **RustDesk 1.5.5** con cambios,
+todos generados por `portun_patch.py` (en este repositorio): nombre e iconos de Portun, servidor fijo
+dentro del programa, «Acerca de» con los avisos legales,
+y compilación solo de Windows x64 (`.github/workflows/portun-windows.yml`).
 
 ## Avisos legales
 
-Copyright © BITNET, por sus cambios. Originally forked from RustDesk.
+Copyright © Portun, por sus cambios. Originally forked from RustDesk.
 RustDesk: Copyright © Purslane Tech Pte. Ltd. y colaboradores. Los avisos de copyright de cada archivo se conservan.
 
 Este programa es software libre: puede redistribuirlo y modificarlo bajo los términos de la
@@ -22,4 +22,4 @@ Código fuente: https://portun.net/source (este repositorio; cada versión publi
 RustDesk es una marca de Purslane Tech Pte. Ltd.; Portun no es un producto de RustDesk ni está respaldado por ellos.
 
 El servidor no está en el código: se pone en la compilación con los secretos del repositorio
-`BITNET_ID_SERVER`, `BITNET_RELAY_SERVER`, `BITNET_API_SERVER` y `BITNET_KEY`.
+`PORTUN_ID_SERVER`, `PORTUN_RELAY_SERVER`, `PORTUN_API_SERVER` y `PORTUN_KEY`.

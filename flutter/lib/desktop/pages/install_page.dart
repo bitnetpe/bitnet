@@ -69,7 +69,7 @@ class _InstallPageBodyState extends State<_InstallPageBody>
   final RxBool startmenu = true.obs;
   final RxBool desktopicon = true.obs;
   final RxBool printer = false.obs;
-  final RxBool rdpdraw = false.obs; // Bitnet
+  final RxBool rdpdraw = false.obs; // Portun
   final RxBool showProgress = false.obs;
   final RxBool btnEnabled = true.obs;
   final RxBool cancelEnabled = true.obs;

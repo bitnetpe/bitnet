@@ -1900,7 +1900,7 @@ impl<T: InvokeUiSession> Interface for Session<T> {
                 .unwrap()
                 .selected_windows_session_id
                 .to_owned();
-            // Bitnet: si el programa ya corre en una sesión con usuario (p. ej. una sesión RDP abierta),
+            // Portun: si el programa ya corre en una sesión con usuario (p. ej. una sesión RDP abierta),
             // se comparte esa sesión sin preguntar. Elegir la consola obliga a Windows a pedir la contraseña
             // y, al iniciar sesión ahí, Windows desconecta la sesión RDP de ese usuario.
             let current = pi.windows_sessions.current_sid;

@@ -1932,7 +1932,7 @@ fn process_seq(en: &mut Enigo, sequence: &str) {
 
     #[cfg(target_os = "windows")]
     {
-        // Bitnet: teclas reales para que el texto llegue también a las consolas.
+        // Portun: teclas reales para que el texto llegue también a las consolas.
         let mut buf = [0u8; 4];
         for c in sequence.chars() {
             let dead = matches!(c, '^' | '`' | '\u{b4}' | '\u{a8}' | '~');

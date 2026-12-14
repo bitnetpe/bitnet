@@ -1,19 +1,19 @@
-"""Aplica los cambios de «Portun» (BITNET) a una copia del código de RustDesk (probado con la etiqueta 1.5.5).
+"""Aplica los cambios de «Portun» a una copia del código de RustDesk (probado con la etiqueta 1.5.5).
 
-Uso:  py -3.11 bitnet_patch.py <carpeta-de-rustdesk>
+Uso:  py -3.11 portun_patch.py <carpeta-de-rustdesk>
 
 Parte del código de RustDesk sin cambios: para volver a aplicarlo sobre una copia ya cambiada, primero
 restaurar los archivos de la etiqueta (ver restaurar() más abajo, o la opción --desde-etiqueta).
 
 Qué cambia:
   1. src/common.rs: el programa aplica al arrancar una configuración compilada dentro
-     (res/bitnet-client.json): nombre «Portun», servidor fijo y opciones. Copia la configuración
-     del nombre anterior («BitnetSoporte») la primera vez, con el ID del equipo.
-  2. res/bitnet-client.json: plantilla SIN datos del servidor. En la compilación la rellena
-     res/bitnet_config.py con los secretos del repositorio (no quedan en el código público).
+     (res/portun-client.json): nombre «Portun», servidor fijo y opciones. Copia la configuración
+     de los nombres anteriores del programa (OLD_APP_NAMES, hoy ninguno) la primera vez, con el ID del equipo.
+  2. res/portun-client.json: plantilla SIN datos del servidor. En la compilación la rellena
+     res/portun_config.py con los secretos del repositorio (no quedan en el código público).
   3. Iconos de Portun (marca/portun/assets, generados desde el SVG maestro).
   4. Nombre, empresa y avisos en los metadatos de Windows.
-  5. .github/workflows/bitnet-windows.yml: compilación solo de Windows x64, a mano, que publica
+  5. .github/workflows/portun-windows.yml: compilación solo de Windows x64, a mano, que publica
      el instalador como «portun-<versión>-x86_64.exe».
   6. PORTUN.md: avisos legales (AGPL-3.0).
   7-10. Fase 2 (portun_fase2.py): paleta de Portun, pantalla principal nueva (tarjeta con ID y
@@ -27,8 +27,8 @@ from pathlib import Path
 
 APP_NAME = 'Portun'
 PRODUCT = 'Portun'
-COMPANY = 'BITNET'
-OLD_APP_NAMES = ['BitnetSoporte']                     # nombres anteriores: se migra su configuración
+COMPANY = 'Portun'
+OLD_APP_NAMES = []                                    # nombres anteriores del programa (ninguno): se migraría su configuración
 WEB, PRIVACY, SOURCE = 'https://portun.net', 'https://portun.net/privacy', 'https://portun.net/source'
 OBS, COBRE, VERDE, MARFIL, ACERO = '0E1116', 'B8652A', '0F766E', 'F4F1EA', '5B6472'
 ASSETS = Path(__file__).resolve().parent / 'marca' / 'portun' / 'assets'
@@ -77,7 +77,7 @@ once('src/common.rs',
     apply_custom_client(data);
 }
 
-/// Bitnet: aplica una configuración de cliente personalizado ya comprobada
+/// Portun: aplica una configuración de cliente personalizado ya comprobada
 /// (la firmada de custom.txt o la compilada dentro del programa).
 pub fn apply_custom_client(mut data: std::collections::HashMap<String, serde_json::Value>) {
     if let Some(app_name) = data.remove("app-name") {""", 'pub fn apply_custom_client(')
@@ -85,15 +85,15 @@ once('src/common.rs',
 """pub fn load_custom_client() {
 """,
 """pub fn load_custom_client() {
-    // Bitnet: configuración compilada dentro del programa (res/bitnet-client.json, rellenada
-    // en la compilación con el servidor de Bitnet). Va primero: un custom.txt firmado la ampliaría.
+    // Portun: configuración compilada dentro del programa (res/portun-client.json, rellenada
+    // en la compilación con el servidor de Portun). Va primero: un custom.txt firmado la ampliaría.
     match serde_json::from_str::<std::collections::HashMap<String, serde_json::Value>>(include_str!(
-        "../res/bitnet-client.json"
+        "../res/portun-client.json"
     )) {
         Ok(data) => apply_custom_client(data),
-        Err(e) => log::error!("Bitnet: configuración interna no válida: {}", e),
+        Err(e) => log::error!("Portun: configuración interna no válida: {}", e),
     }
-""", 'res/bitnet-client.json')
+""", 'res/portun-client.json')
 
 print('1m. migración desde el nombre anterior y «Enviar registros» (src/common.rs, src/core_main.rs, sync.rs)')
 once('src/common.rs',
@@ -226,8 +226,8 @@ pub fn portun_logs_body(id: &str) -> serde_json::Value {
 }
 
 '''.replace('@OLD@', ', '.join(f'"{n}"' for n in OLD_APP_NAMES))
-once('src/common.rs', "/// Bitnet: aplica una configuración de cliente personalizado ya comprobada",
-     PORTUN_RS + "/// Bitnet: aplica una configuración de cliente personalizado ya comprobada", 'pub const PORTUN_OLD_APP_NAMES')
+once('src/common.rs', "/// Portun: aplica una configuración de cliente personalizado ya comprobada",
+     PORTUN_RS + "/// Portun: aplica una configuración de cliente personalizado ya comprobada", 'pub const PORTUN_OLD_APP_NAMES')
 once('src/core_main.rs',
 """    log::info!("import config from {:?} and {:?}", path, path2);
 """,
@@ -263,7 +263,7 @@ once('src/hbbs_http/sync.rs',
 
 print('1b. instalador de Windows (src/platform/windows.rs)')
 # El paquete trae «rustdesk.exe», pero con otro nombre de aplicación la instalación busca
-# «BitnetSoporte.exe». update_me ya renombra (rename_exe_cmd); install_me no lo hacía.
+# «<nombre>.exe». update_me ya renombra (rename_exe_cmd); install_me no lo hacía.
 once('src/platform/windows.rs',
 """md \\"{path}\\"
 {copy_exe}
@@ -326,7 +326,7 @@ md \\"{path}\\"
 """, '{remove_old}\nmd')
 
 print('1c. nombre del programa en sysinfo (src/hbbs_http/sync.rs)')
-# La consola distingue el cliente Bitnet del RustDesk oficial por este campo.
+# La consola distingue Portun del RustDesk oficial por este campo.
 once('src/hbbs_http/sync.rs',
 """                    v["version"] = json!(crate::VERSION);
 """,
@@ -338,20 +338,20 @@ print('1w. encendido remoto (Wake-on-LAN): MAC en sysinfo y orden «wol» en el 
 once('src/lan.rs',
 """#[inline]
 fn get_broadcast_port() -> u16 {""",
-'/// Bitnet: interfaces de red de este equipo (MAC, IPv4 y prefijo) para la consola: con ellas sabe qué equipo\n/// encendido comparte red con uno apagado y le pide el encendido remoto (Wake-on-LAN).\npub fn bitnet_lan_interfaces() -> Vec<serde_json::Value> {\n    let mut out = vec![];\n    for interface in default_net::get_interfaces() {\n        let Some(mac) = interface.mac_addr else { continue };\n        let mac = mac.address();\n        if mac == "00:00:00:00:00:00" {\n            continue;\n        }\n        for ipv4 in &interface.ipv4 {\n            if ipv4.addr.is_loopback() || ipv4.addr.is_link_local() || ipv4.addr.is_unspecified() {\n                continue;\n            }\n            out.push(serde_json::json!({ "mac": mac, "ip": ipv4.addr.to_string(), "prefix": ipv4.prefix_len }));\n        }\n    }\n    out.truncate(8);\n    out\n}\n\n/// Bitnet: la consola pide a este equipo que encienda otros de su red: paquete mágico por cada interfaz IPv4.\npub fn bitnet_send_wol(macs: &[String]) {\n    let interfaces = default_net::get_interfaces();\n    for mac in macs.iter().take(8) {\n        let Ok(mac_addr) = mac.parse() else { continue };\n        for interface in &interfaces {\n            for ipv4 in &interface.ipv4 {\n                if ipv4.addr.is_loopback() {\n                    continue;\n                }\n                log::info!("Bitnet: encendido remoto de {mac} desde {}", ipv4.addr);\n                allow_err!(wol::send_wol(mac_addr, None, Some(IpAddr::V4(ipv4.addr))));\n            }\n        }\n    }\n}\n\n#[inline]\nfn get_broadcast_port() -> u16 {', 'pub fn bitnet_send_wol(')
+'/// Portun: interfaces de red de este equipo (MAC, IPv4 y prefijo) para la consola: con ellas sabe qué equipo\n/// encendido comparte red con uno apagado y le pide el encendido remoto (Wake-on-LAN).\npub fn portun_lan_interfaces() -> Vec<serde_json::Value> {\n    let mut out = vec![];\n    for interface in default_net::get_interfaces() {\n        let Some(mac) = interface.mac_addr else { continue };\n        let mac = mac.address();\n        if mac == "00:00:00:00:00:00" {\n            continue;\n        }\n        for ipv4 in &interface.ipv4 {\n            if ipv4.addr.is_loopback() || ipv4.addr.is_link_local() || ipv4.addr.is_unspecified() {\n                continue;\n            }\n            out.push(serde_json::json!({ "mac": mac, "ip": ipv4.addr.to_string(), "prefix": ipv4.prefix_len }));\n        }\n    }\n    out.truncate(8);\n    out\n}\n\n/// Portun: la consola pide a este equipo que encienda otros de su red: paquete mágico por cada interfaz IPv4.\npub fn portun_send_wol(macs: &[String]) {\n    let interfaces = default_net::get_interfaces();\n    for mac in macs.iter().take(8) {\n        let Ok(mac_addr) = mac.parse() else { continue };\n        for interface in &interfaces {\n            for ipv4 in &interface.ipv4 {\n                if ipv4.addr.is_loopback() {\n                    continue;\n                }\n                log::info!("Portun: encendido remoto de {mac} desde {}", ipv4.addr);\n                allow_err!(wol::send_wol(mac_addr, None, Some(IpAddr::V4(ipv4.addr))));\n            }\n        }\n    }\n}\n\n#[inline]\nfn get_broadcast_port() -> u16 {', 'pub fn portun_send_wol(')
 once('src/hbbs_http/sync.rs',
 """                    v["app_name"] = json!(crate::get_app_name());
 """,
 """                    v["app_name"] = json!(crate::get_app_name());
-                    // Bitnet: MAC e IP de cada interfaz, para el encendido remoto desde la consola
-                    v["lan"] = json!(crate::lan::bitnet_lan_interfaces());
-""", 'bitnet_lan_interfaces()')
+                    // Portun: MAC e IP de cada interfaz, para el encendido remoto desde la consola
+                    v["lan"] = json!(crate::lan::portun_lan_interfaces());
+""", 'portun_lan_interfaces()')
 once('src/hbbs_http/sync.rs',
 """                        if let Some(strategy) = rsp.remove("strategy") {""",
-"""                        // Bitnet: la consola pide encender equipos apagados de esta misma red (Wake-on-LAN)
+"""                        // Portun: la consola pide encender equipos apagados de esta misma red (Wake-on-LAN)
                         if let Some(wol) = rsp.remove("wol") {
                             if let Ok(macs) = serde_json::from_value::<Vec<String>>(wol) {
-                                std::thread::spawn(move || crate::lan::bitnet_send_wol(&macs));
+                                std::thread::spawn(move || crate::lan::portun_send_wol(&macs));
                             }
                         }
                         if let Some(strategy) = rsp.remove("strategy") {""", 'rsp.remove("wol")')
@@ -443,7 +443,7 @@ else:
                   .marginSymmetric(vertical: 4.0),
               link('Source code is available here',
                   () => launchUrlString('@SOURCE@')),
-              Text('Copyright © BITNET. Originally forked from RustDesk.',
+              Text('Copyright © Portun. Originally forked from RustDesk.',
                       style: TextStyle(color: subtle, fontSize: 12))
                   .marginOnly(top: 12.0, bottom: 8.0),
             ],
@@ -501,15 +501,15 @@ once('src/client.rs',
 once('src/client.rs',
      """        if direct == Some(true)
             && ((cfg!(windows) && (errno == 10054 || err.contains("10054")))""",
-     """        // Bitnet: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
+     """        // Portun: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
         if direct == Some(true) && received && peer_logged_out {
-            log::info!("Bitnet: el equipo estaba sin usuario; se reintenta la conexión");
+            log::info!("Portun: el equipo estaba sin usuario; se reintenta la conexión");
             self.msgbox("error", title, &text, "");
             return;
         }
         if direct == Some(true)
             && ((cfg!(windows) && (errno == 10054 || err.contains("10054")))""",
-     'Bitnet: tras iniciar sesión')
+     'Portun: tras iniciar sesión')
 
 # «Escribir texto» del cliente web manda el texto como secuencia Unicode (VK_PACKET). Las ventanas de consola
 # (PowerShell, cmd) la ignoran y solo llega el Enter. En Windows cada carácter que existe en la distribución de
@@ -519,7 +519,7 @@ once('src/server/input_service.rs',
 }""",
      """    #[cfg(target_os = "windows")]
     {
-        // Bitnet: teclas reales para que el texto llegue también a las consolas.
+        // Portun: teclas reales para que el texto llegue también a las consolas.
         let mut buf = [0u8; 4];
         for c in sequence.chars() {
             let dead = matches!(c, '^' | '`' | '\\u{b4}' | '\\u{a8}' | '~');
@@ -534,7 +534,7 @@ once('src/server/input_service.rs',
     #[allow(unreachable_code)]
     en.key_sequence(&sequence);
 }""",
-     'Bitnet: teclas reales')
+     'Portun: teclas reales')
 
 # Con una sesión RDP abierta el equipo ofrece elegir sesión y el diálogo marcaba «Console» por defecto: el
 # servicio reiniciaba el programa en la consola (la conexión se cortaba con 10054), Windows pedía la contraseña y,
@@ -546,7 +546,7 @@ once('src/ui_session_interface.rs',
             } else {
                 self.set_multiple_windows_session(pi.windows_sessions.sessions.clone());
             }""",
-     """            // Bitnet: si el programa ya corre en una sesión con usuario (p. ej. una sesión RDP abierta),
+     """            // Portun: si el programa ya corre en una sesión con usuario (p. ej. una sesión RDP abierta),
             // se comparte esa sesión sin preguntar. Elegir la consola obliga a Windows a pedir la contraseña
             // y, al iniciar sesión ahí, Windows desconecta la sesión RDP de ese usuario.
             let current = pi.windows_sessions.current_sid;
@@ -557,7 +557,7 @@ once('src/ui_session_interface.rs',
                 sessions.sort_by_key(|e| e.sid != current);
                 self.set_multiple_windows_session(sessions);
             }""",
-     'Bitnet: si el programa ya corre en una sesión con usuario')
+     'Portun: si el programa ya corre en una sesión con usuario')
 
 # Si se comparte una sesión RDP y quien hace el RDP minimiza su ventana, el Escritorio remoto deja de dibujar y la
 # imagen se congela. Casilla opcional del instalador (desmarcada): pide al Escritorio remoto de este equipo que siga
@@ -566,7 +566,7 @@ once('src/ui_session_interface.rs',
 once('src/platform/windows.rs',
      """    let after_install = native_after_install_commands(
         format!("{after_install}\\r\\n{install_remote_printer}"),""",
-     """    // Bitnet: casilla del instalador «RDP minimizado».
+     """    // Portun: casilla del instalador «RDP minimizado».
     let rdp_keep_drawing = if options.contains("rdpdraw") {
         "reg add \\"HKEY_LOCAL_MACHINE\\\\Software\\\\Microsoft\\\\Terminal Server Client\\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2\\r\\nreg add \\"HKEY_LOCAL_MACHINE\\\\Software\\\\WOW6432Node\\\\Microsoft\\\\Terminal Server Client\\" /f /v RemoteDesktop_SuppressWhenMinimized /t REG_DWORD /d 2"
     } else {
@@ -574,7 +574,7 @@ once('src/platform/windows.rs',
     };
     let after_install = native_after_install_commands(
         format!("{after_install}\\r\\n{install_remote_printer}\\r\\n{rdp_keep_drawing}"),""",
-     'Bitnet: casilla del instalador')
+     'Portun: casilla del instalador')
 once('src/platform/windows.rs',
      """    reg delete HKEY_CLASSES_ROOT\\\\{ext} /f
     netsh advfirewall firewall delete rule name=\\"{app_name} Service\\"
@@ -587,7 +587,7 @@ once('src/platform/windows.rs',
      'reg delete \\"HKEY_LOCAL_MACHINE\\\\Software\\\\Microsoft\\\\Terminal Server Client')
 IP = 'flutter/lib/desktop/pages/install_page.dart'
 once(IP, "  final RxBool printer = false.obs;\n",
-     "  final RxBool printer = false.obs;\n  final RxBool rdpdraw = false.obs; // Bitnet\n", 'rdpdraw = false.obs')
+     "  final RxBool printer = false.obs;\n  final RxBool rdpdraw = false.obs; // Portun\n", 'rdpdraw = false.obs')
 once(IP, "              Option(printer, label: 'Install {$appName} Printer'),\n",
      "              Option(printer, label: 'Install {$appName} Printer'),\n"
      "              Option(rdpdraw,\n"
@@ -609,7 +609,7 @@ template = {
     'app-name': APP_NAME,
     'override-settings': {
         'custom-rendezvous-server': '', 'relay-server': '', 'api-server': '', 'key': '',
-        'enable-check-update': 'N', 'allow-auto-update': 'N',   # actualiza Bitnet, no el programa solo
+        'enable-check-update': 'N', 'allow-auto-update': 'N',   # actualiza la consola de Portun, no el programa solo
         'hide-server-settings': 'Y', 'hide-proxy-settings': 'Y',  # el servidor no se cambia desde el programa
         'hide-powered-by-me': 'Y',  # sin «Con tecnología de RustDesk»: los avisos legales y la atribución están en Acerca de
     },
@@ -622,28 +622,28 @@ template = {
         'auto-disconnect-timeout': '30',   # ...tras 30 minutos
     },
 }
-wr('res/bitnet-client.json', json.dumps(template, indent=2, ensure_ascii=False) + '\n')
-wr('res/bitnet_config.py', '''"""Rellena res/bitnet-client.json con el servidor de Bitnet (secretos del repositorio). Lo usa la compilación."""
+wr('res/portun-client.json', json.dumps(template, indent=2, ensure_ascii=False) + '\n')
+wr('res/portun_config.py', '''"""Rellena res/portun-client.json con el servidor de Portun (secretos del repositorio). Lo usa la compilación."""
 import base64, json, os, re, sys
 path = sys.argv[1]
-env = {k: os.environ.get(k, '').strip() for k in ('BITNET_ID_SERVER', 'BITNET_RELAY_SERVER', 'BITNET_API_SERVER', 'BITNET_KEY')}
+env = {k: os.environ.get(k, '').strip() for k in ('PORTUN_ID_SERVER', 'PORTUN_RELAY_SERVER', 'PORTUN_API_SERVER', 'PORTUN_KEY')}
 missing = [k for k, v in env.items() if not v]
 if missing: sys.exit('Faltan secretos del repositorio: ' + ', '.join(missing))
 host = re.compile(r'^[A-Za-z0-9.-]+(:\\d{1,5})?$')
-for k in ('BITNET_ID_SERVER', 'BITNET_RELAY_SERVER'):
+for k in ('PORTUN_ID_SERVER', 'PORTUN_RELAY_SERVER'):
     if not host.match(env[k]): sys.exit(f'{k} no parece un nombre o IP de servidor')
-if not re.match(r'^https?://[A-Za-z0-9.-]+(:\\d{1,5})?/?$', env['BITNET_API_SERVER']): sys.exit('BITNET_API_SERVER debe ser http(s)://servidor[:puerto]')
-try: ok = len(base64.b64decode(env['BITNET_KEY'], validate=True)) == 32
+if not re.match(r'^https?://[A-Za-z0-9.-]+(:\\d{1,5})?/?$', env['PORTUN_API_SERVER']): sys.exit('PORTUN_API_SERVER debe ser http(s)://servidor[:puerto]')
+try: ok = len(base64.b64decode(env['PORTUN_KEY'], validate=True)) == 32
 except Exception: ok = False
-if not ok: sys.exit('BITNET_KEY no es la clave pública de hbbs (base64 de 32 bytes)')
+if not ok: sys.exit('PORTUN_KEY no es la clave pública de hbbs (base64 de 32 bytes)')
 cfg = json.load(open(path, encoding='utf-8'))
 o = cfg['override-settings']
-o['custom-rendezvous-server'], o['relay-server'] = env['BITNET_ID_SERVER'], env['BITNET_RELAY_SERVER']
-o['api-server'], o['key'] = env['BITNET_API_SERVER'].rstrip('/'), env['BITNET_KEY']
+o['custom-rendezvous-server'], o['relay-server'] = env['PORTUN_ID_SERVER'], env['PORTUN_RELAY_SERVER']
+o['api-server'], o['key'] = env['PORTUN_API_SERVER'].rstrip('/'), env['PORTUN_KEY']
 json.dump(cfg, open(path, 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
-print('configuración de Portun escrita (servidor', env['BITNET_ID_SERVER'] + ')')
+print('configuración de Portun escrita (servidor', env['PORTUN_ID_SERVER'] + ')')
 ''')
-print('  escrito: res/bitnet-client.json, res/bitnet_config.py')
+print('  escrito: res/portun-client.json, res/portun_config.py')
 
 print('3. iconos (marca/portun/assets, generados desde portun-isotipo.svg con marca/portun/rasterizar.py)')
 if not (ASSETS / 'icon.ico').exists(): sys.exit(f'ERROR: faltan los iconos en {ASSETS}: ejecutar marca/portun/rasterizar.py')
@@ -676,7 +676,7 @@ head, jobs = src.split('\njobs:\n', 1)
 head = head.replace('name: Build the flutter version of the RustDesk', f'name: {PRODUCT} - Windows x64', 1)
 if '  workflow_call:' not in head: sys.exit('ERROR: flutter-build.yml ya no es workflow_call')
 head = head.replace('  workflow_call:', '  workflow_dispatch:', 1)
-head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"bitnet"', head)
+head = re.sub(r'(upload-tag:\n\s+type: string\n\s+default: )"nightly"', r'\1"portun"', head)
 blocks = re.split(r'\n(?=  [A-Za-z0-9_-]+:\n)', jobs)
 named = {re.match(r'\s*([A-Za-z0-9_-]+):', b).group(1): b for b in blocks if re.match(r'\s*[A-Za-z0-9_-]+:', b)}
 keep = ['validate-update-metadata-keys', 'generate-bridge', 'build-RustDeskTempTopMostWindow', 'build-for-windows-flutter']
@@ -697,25 +697,25 @@ for p in st:
     if n == 'Install flutter':
         # La imagen windows-2022 de GitHub dejó de traer unzip (diciembre 2026): sin él,
         # subosito/flutter-action no descomprime Flutter y «flutter» no existe después.
-        out.append('''      - name: Bitnet - asegurar unzip
+        out.append('''      - name: Portun - asegurar unzip
         shell: bash
         run: |
           command -v unzip || choco install unzip -y --no-progress
           unzip -v > /dev/null && echo "unzip disponible"
 ''')
     if n == 'Build rustdesk':
-        out.append('''      - name: Bitnet - configuración interna (servidor desde los secretos)
+        out.append('''      - name: Portun - configuración interna (servidor desde los secretos)
         shell: bash
         env:
-          BITNET_ID_SERVER: ${{ secrets.BITNET_ID_SERVER }}
-          BITNET_RELAY_SERVER: ${{ secrets.BITNET_RELAY_SERVER }}
-          BITNET_API_SERVER: ${{ secrets.BITNET_API_SERVER }}
-          BITNET_KEY: ${{ secrets.BITNET_KEY }}
-        run: python3 res/bitnet_config.py res/bitnet-client.json
+          PORTUN_ID_SERVER: ${{ secrets.PORTUN_ID_SERVER }}
+          PORTUN_RELAY_SERVER: ${{ secrets.PORTUN_RELAY_SERVER }}
+          PORTUN_API_SERVER: ${{ secrets.PORTUN_API_SERVER }}
+          PORTUN_KEY: ${{ secrets.PORTUN_KEY }}
+        run: python3 res/portun_config.py res/portun-client.json
 ''')
     out.append(p)
 if not any(step_name(p) == 'Build rustdesk' for p in st): sys.exit('ERROR: no encuentro el paso «Build rustdesk»')
-out.append(f'''      - name: Bitnet - nombre final y huella
+out.append(f'''      - name: Portun - nombre final y huella
         shell: bash
         run: |
           mv ./SignOutput/rustdesk-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe
@@ -723,7 +723,7 @@ out.append(f'''      - name: Bitnet - nombre final y huella
           cp ./SignOutput/portun-${{{{ env.VERSION }}}}-${{{{ matrix.job.arch }}}}.exe ./SignOutput/portun-qs-${{{{ env.VERSION }}}}.exe
           cd SignOutput && sha256sum portun-*.exe | tee SHA256SUMS.txt
 
-      - name: Bitnet - subir instalador
+      - name: Portun - subir instalador
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: portun-windows-${{{{ matrix.job.arch }}}}
@@ -735,8 +735,8 @@ out.append(f'''      - name: Bitnet - nombre final y huella
 named['build-for-windows-flutter'] = pre + '\n' + '\n'.join(x.rstrip('\n') + '\n' for x in out)
 named['build-RustDeskTempTopMostWindow'] = drop_arm(named['build-RustDeskTempTopMostWindow'])
 wf = head + '\njobs:\n' + '\n'.join(named[k].rstrip('\n') + '\n' for k in keep)
-wf = '# Generado por bitnet_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.\n' + wf
-wr('.github/workflows/bitnet-windows.yml', wf)
+wf = '# Generado por portun_patch.py a partir de flutter-build.yml de RustDesk. No editar a mano.\n' + wf
+wr('.github/workflows/portun-windows.yml', wf)
 RELEASE_WF = '''name: Portun - publicar versión
 
 # Publica como Release el instalador de una compilación terminada de «Portun - Windows x64».
@@ -789,25 +789,56 @@ jobs:
           set -euo pipefail
           notes="Portun ${{ steps.files.outputs.ver }} para Windows x64, compilado en la ejecución $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID desde la rama ${{ steps.run.outputs.branch }} (commit ${{ steps.run.outputs.sha }}).
 
-          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © BITNET"
+          Basado en RustDesk (AGPL-3.0). El código fuente de esta versión es el de ese commit. Ver PORTUN.md. Copyright © Portun"
           gh release create "${{ steps.files.outputs.tag }}" out/portun-*.exe out/SHA256SUMS.txt -R "$GITHUB_REPOSITORY" --target "${{ steps.run.outputs.sha }}" --title "Portun ${{ steps.files.outputs.ver }} (ejecución $RUN_ID)" --notes "$notes" --latest
+
+      # Copia pública en gitlab.com/portun/portun: paquete genérico con los archivos y una versión (Release) con
+      # enlaces de nombre fijo, para que la web y la consola apunten siempre a «la última».
+      - name: Publicar en GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          VER: ${{ steps.files.outputs.ver }}
+          TAG: ${{ steps.files.outputs.tag }}
+          SHA: ${{ steps.run.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [ -n "$GITLAB_TOKEN" ] || { echo "Falta el secreto GITLAB_TOKEN (token del proyecto de GitLab con permiso api)"; exit 1; }
+          api="https://gitlab.com/api/v4/projects/portun%2Fportun"
+          pkg="$api/packages/generic/portun/$VER"
+          cd out
+          for f in portun-*.exe SHA256SUMS.txt; do
+            curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" --upload-file "$f" "$pkg/$f" > /dev/null
+            echo "subido: $f"
+          done
+          links=$(for f in portun-*.exe SHA256SUMS.txt; do
+            case "$f" in
+              portun-qs-*) fixed=portun-qs-windows.exe ;;
+              portun-*-x86_64.exe) fixed=portun-windows-x86_64.exe ;;
+              *) fixed=SHA256SUMS.txt ;;
+            esac
+            jq -n --arg n "$f" --arg u "$pkg/$f" --arg p "/$fixed" '{name: $n, url: $u, direct_asset_path: $p, link_type: "package"}'
+          done | jq -s .)
+          desc="Portun $VER para Windows x64. Código fuente de esta versión: commit $SHA. Basado en RustDesk (AGPL-3.0); ver PORTUN.md. Huellas SHA-256 en SHA256SUMS.txt."
+          body=$(jq -n --arg tag "$TAG" --arg ref "$SHA" --arg name "Portun $VER" --arg desc "$desc" --argjson links "$links" \
+            '{tag_name: $tag, ref: $ref, name: $name, description: $desc, assets: {links: $links}}')
+          curl --fail-with-body -sS -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" -d "$body" "$api/releases" > release.json
+          echo "versión publicada en GitLab: $(jq -r '._links.self' release.json)"
 '''
-wr('.github/workflows/bitnet-release.yml', RELEASE_WF)
-KEEP_WF = {'bitnet-windows.yml', 'bitnet-release.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
+wr('.github/workflows/portun-release.yml', RELEASE_WF)
+KEEP_WF = {'portun-windows.yml', 'portun-release.yml', 'flutter-build.yml', 'bridge.yml', 'third-party-RustDeskTempTopMostWindow.yml'}
 for f in (root / '.github/workflows').iterdir():
     if f.name not in KEEP_WF: f.unlink(); print(f'  quitado: {f.name}')
-print('  escritos: .github/workflows/bitnet-windows.yml, bitnet-release.yml')
+print('  escritos: .github/workflows/portun-windows.yml, portun-release.yml')
 
 print('6. aviso de licencia (PORTUN.md)')
-if (root / 'BITNET.md').exists(): (root / 'BITNET.md').unlink(); print('  quitado: BITNET.md')
 wr('PORTUN.md', f'''# {PRODUCT}
 
 **Tus llaves. Tus servidores. Tu control.** — {WEB}
 
-{PRODUCT} es el programa de escritorio remoto de {COMPANY}. Es **RustDesk {re.search(r'^version = "([0-9.]+)"', rd('Cargo.toml'), re.M).group(1)}** con cambios,
-todos generados por `bitnet_patch.py` (en este repositorio): nombre e iconos de {PRODUCT}, servidor fijo
-dentro del programa, migración desde el nombre anterior («Bitnet Soporte»), «Acerca de» con los avisos legales,
-y compilación solo de Windows x64 (`.github/workflows/bitnet-windows.yml`).
+{PRODUCT} es un programa de escritorio remoto. Es **RustDesk {re.search(r'^version = "([0-9.]+)"', rd('Cargo.toml'), re.M).group(1)}** con cambios,
+todos generados por `portun_patch.py` (en este repositorio): nombre e iconos de {PRODUCT}, servidor fijo
+dentro del programa, «Acerca de» con los avisos legales,
+y compilación solo de Windows x64 (`.github/workflows/portun-windows.yml`).
 
 ## Avisos legales
 
@@ -824,6 +855,6 @@ Código fuente: {SOURCE} (este repositorio; cada versión publicada indica el co
 RustDesk es una marca de Purslane Tech Pte. Ltd.; {PRODUCT} no es un producto de RustDesk ni está respaldado por ellos.
 
 El servidor no está en el código: se pone en la compilación con los secretos del repositorio
-`BITNET_ID_SERVER`, `BITNET_RELAY_SERVER`, `BITNET_API_SERVER` y `BITNET_KEY`.
+`PORTUN_ID_SERVER`, `PORTUN_RELAY_SERVER`, `PORTUN_API_SERVER` y `PORTUN_KEY`.
 ''')
 print('listo')

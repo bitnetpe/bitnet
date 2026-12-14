@@ -1,5 +1,5 @@
 # Portun, fase 3: funciones nuevas sobre RustDesk 1.5.5.
-# Lo ejecuta bitnet_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
+# Lo ejecuta portun_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
 
 print('13. texto en español o inglés para lo nuevo de Portun (flutter/lib/common.dart)')
 once('flutter/lib/common.dart', """class MyTheme {

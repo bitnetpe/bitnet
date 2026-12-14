@@ -16,7 +16,7 @@ const tools = $<HTMLElement>('tools');
 
 // Parámetros: ?id=…&rs=…&relay=…&key=…&name=… (los pone la consola); si faltan, los últimos usados.
 const q = new URLSearchParams(location.search);
-const saved = JSON.parse(localStorage.getItem('bitnet-web') || '{}');
+const saved = JSON.parse(localStorage.getItem('portun-web') || '{}');
 const field = (id: string) => $<HTMLInputElement>(id);
 field('rid').value = q.get('id') ?? '';
 field('rs').value = q.get('rs') ?? import.meta.env.VITE_DEV_RS ?? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/id`;
@@ -100,7 +100,7 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   const id = field('rid').value.replace(/\s+/g, '');
   const ep = { rendezvous: field('rs').value.trim(), relay: field('relay').value.trim(), key: field('key').value.trim() };
-  localStorage.setItem('bitnet-web', JSON.stringify({ rs: ep.rendezvous, relay: ep.relay, key: ep.key }));
+  localStorage.setItem('portun-web', JSON.stringify({ rs: ep.rendezvous, relay: ep.relay, key: ep.key }));
   form.hidden = true;
   target = { ep, id };
   userHangup = false;

@@ -5014,9 +5014,9 @@ pub trait Interface: Send + Clone + 'static + Sized {
         // force relay
         let errno = errno::errno().0;
         log::error!("Connection closed: {err}({errno})");
-        // Bitnet: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
+        // Portun: tras iniciar sesión en Windows el equipo remoto reinicia su proceso; reintentar solo.
         if direct == Some(true) && received && peer_logged_out {
-            log::info!("Bitnet: el equipo estaba sin usuario; se reintenta la conexión");
+            log::info!("Portun: el equipo estaba sin usuario; se reintenta la conexión");
             self.msgbox("error", title, &text, "");
             return;
         }

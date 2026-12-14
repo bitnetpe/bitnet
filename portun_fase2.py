@@ -1,5 +1,5 @@
 # Portun, fase 2: paleta, pantalla principal, icono de bandeja con estado y soporte rápido.
-# Lo ejecuta bitnet_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
+# Lo ejecuta portun_patch.py (exec) con sus funciones rd/wr/once ya definidas. Idempotente.
 
 print('7. paleta de Portun en toda la app (flutter/lib/common.dart)')
 # Cobre de botones con texto blanco: #A35722 (blanco 5,3:1; también legible sobre marfil, 4,7:1).
@@ -350,7 +350,7 @@ once(PU, 'const BORDER_COLOR: [u8; 3] = [40, 40, 40];', 'const BORDER_COLOR: [u8
 PC = 'libs/portable/Cargo.toml'
 for old, new in (('description = "RustDesk Remote Desktop"', 'description = "Portun"'),
                  ('LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."',
-                  'LegalCopyright = "Copyright (c) BITNET. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"'),
+                  'LegalCopyright = "Copyright (c) Portun. Originally forked from RustDesk (c) Purslane Tech Pte. Ltd. AGPL-3.0"'),
                  ('ProductName = "RustDesk"', 'ProductName = "Portun"'),
                  ('OriginalFilename = "rustdesk.exe"', 'OriginalFilename = "portun.exe"'),
                  ('FileDescription = "RustDesk Remote Desktop"', 'FileDescription = "Portun"')):
