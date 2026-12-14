@@ -52,6 +52,19 @@ final globalKey = GlobalKey<NavigatorState>();
 
 /// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).
 bool portunDropHidden = false;
+
+/// Portun: hay archivos soltados (de hace menos de 20 s) esperando a enviarse a este equipo.
+bool portunDropPendingFor(String? id) {
+  if (id == null || id.isEmpty) return false;
+  try {
+    final raw = bind.mainGetLocalOption(key: 'portun-drop-$id');
+    if (raw.isEmpty) return false;
+    final t = ((jsonDecode(raw) as Map)['t'] as num).toInt();
+    return DateTime.now().millisecondsSinceEpoch - t < 20000;
+  } catch (_) {
+    return false;
+  }
+}
 final navigationBarKey = GlobalKey();
 
 final isAndroid = isAndroid_;

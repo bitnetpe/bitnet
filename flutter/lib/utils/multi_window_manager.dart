@@ -204,8 +204,11 @@ class RustDeskMultiWindowManager {
               await restoreWindowPosition(type,
                   windowId: windowId, peerId: remoteId);
             }
+            // Portun: un envío por arrastre no muestra la ventana
+            final portunHidden = methodName == kWindowEventNewFileTransfer &&
+                portunDropPendingFor(remoteId);
             await DesktopMultiWindow.invokeMethod(windowId, methodName, msg);
-            if (methodName != kWindowEventNewRemoteDesktop) {
+            if (methodName != kWindowEventNewRemoteDesktop && !portunHidden) {
               WindowController.fromWindowId(windowId).show();
             }
             registerActiveWindow(windowId);

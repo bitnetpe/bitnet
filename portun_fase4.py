@@ -1037,7 +1037,7 @@ once('src/platform/windows.rs', """                if (file_name.starts_with("ru
 
 print('28. archivos soltados en la sesión: la transferencia trabaja oculta, se cierra sola y avisa en la sesión')
 once('flutter/lib/common.dart', "final globalKey = GlobalKey<NavigatorState>();\n",
-     "final globalKey = GlobalKey<NavigatorState>();\n\n/// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).\nbool portunDropHidden = false;\n",
+     "final globalKey = GlobalKey<NavigatorState>();\n\n/// Portun: ventana de transferencia abierta solo para enviar archivos soltados en la sesión (queda oculta).\nbool portunDropHidden = false;\n\n/// Portun: hay archivos soltados (de hace menos de 20 s) esperando a enviarse a este equipo.\nbool portunDropPendingFor(String? id) {\n  if (id == null || id.isEmpty) return false;\n  try {\n    final raw = bind.mainGetLocalOption(key: 'portun-drop-$id');\n    if (raw.isEmpty) return false;\n    final t = ((jsonDecode(raw) as Map)['t'] as num).toInt();\n    return DateTime.now().millisecondsSinceEpoch - t < 20000;\n  } catch (_) {\n    return false;\n  }\n}\n",
      'bool portunDropHidden = false;')
 once('flutter/lib/main.dart', """    case kAppTypeDesktopFileTransfer:
       await restoreWindowPosition(WindowType.FileTransfer,
@@ -1139,6 +1139,29 @@ once(RP, """    showToast(portunT('Abriendo la transferencia de archivos…',
       } catch (_) {}
     });
   }""", 'void _portunWatchDrop()')
+
+# La ventana de transferencia queda viva (oculta) tras el primer envío: los siguientes la reutilizan y no deben mostrarla.
+once('flutter/lib/desktop/pages/file_manager_tab_page.dart', """        final id = args['id'];
+        windowOnTop(windowId());
+        tabController.add(TabInfo(""", """        final id = args['id'];
+        // Portun: envío de archivos soltados sobre la sesión: la ventana sigue oculta
+        if (portunDropPendingFor(id as String?)) {
+          portunDropHidden = true;
+        } else {
+          windowOnTop(windowId());
+        }
+        tabController.add(TabInfo(""", '// Portun: envío de archivos soltados sobre la sesión: la ventana sigue oculta')
+# (se comprueba antes de pasarle el envío: la ventana consume el aviso de arrastre al recibirlo)
+once('flutter/lib/utils/multi_window_manager.dart', """            await DesktopMultiWindow.invokeMethod(windowId, methodName, msg);
+            if (methodName != kWindowEventNewRemoteDesktop) {
+              WindowController.fromWindowId(windowId).show();
+            }""", """            // Portun: un envío por arrastre no muestra la ventana
+            final portunHidden = methodName == kWindowEventNewFileTransfer &&
+                portunDropPendingFor(remoteId);
+            await DesktopMultiWindow.invokeMethod(windowId, methodName, msg);
+            if (methodName != kWindowEventNewRemoteDesktop && !portunHidden) {
+              WindowController.fromWindowId(windowId).show();
+            }""", '// Portun: un envío por arrastre no muestra la ventana')
 
 print('29. anuncio de conexión de la consola: aviso en el equipo del usuario')
 # La consola lo envía una vez con el latido («portun_notice»); el servicio abre un cuadro de mensaje con el nombre

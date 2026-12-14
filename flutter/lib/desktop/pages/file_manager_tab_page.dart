@@ -73,7 +73,12 @@ class _FileManagerTabPageState extends State<FileManagerTabPage> {
       if (call.method == kWindowEventNewFileTransfer) {
         final args = jsonDecode(call.arguments);
         final id = args['id'];
-        windowOnTop(windowId());
+        // Portun: envío de archivos soltados sobre la sesión: la ventana sigue oculta
+        if (portunDropPendingFor(id as String?)) {
+          portunDropHidden = true;
+        } else {
+          windowOnTop(windowId());
+        }
         tabController.add(TabInfo(
             key: id,
             label: id,

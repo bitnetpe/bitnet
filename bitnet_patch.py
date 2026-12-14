@@ -41,7 +41,7 @@ TOUCHED = ['src/common.rs', 'src/lib.rs', 'src/core_main.rs', 'src/tray.rs', 'sr
            'libs/portable/Cargo.toml', 'libs/portable/src/res/label.png', 'libs/portable/src/res/spin.gif', 'src/client.rs', 'src/hbbs_http/sync.rs', 'src/lan.rs', 'src/platform/windows.rs',
            'src/server/input_service.rs', 'src/ui_session_interface.rs', 'src/flutter_ffi.rs', 'Cargo.toml',
            'flutter/lib/common.dart', 'flutter/lib/desktop/pages/desktop_setting_page.dart',
-           'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/remote_page.dart', 'flutter/lib/desktop/pages/file_manager_page.dart', 'flutter/lib/desktop/pages/terminal_page.dart', 'flutter/lib/common/widgets/chat_page.dart', 'flutter/lib/desktop/widgets/remote_toolbar.dart', 'flutter/lib/desktop/pages/install_page.dart',
+           'flutter/lib/desktop/pages/desktop_home_page.dart', 'flutter/lib/desktop/pages/remote_page.dart', 'flutter/lib/desktop/pages/file_manager_page.dart', 'flutter/lib/desktop/pages/file_manager_tab_page.dart', 'flutter/lib/utils/multi_window_manager.dart', 'flutter/lib/desktop/pages/terminal_page.dart', 'flutter/lib/common/widgets/chat_page.dart', 'flutter/lib/desktop/widgets/remote_toolbar.dart', 'flutter/lib/desktop/pages/install_page.dart',
            'flutter/lib/desktop/pages/connection_page.dart', 'flutter/lib/mobile/pages/connection_page.dart',
            'flutter/lib/mobile/pages/settings_page.dart', 'flutter/windows/runner/Runner.rc', 'flutter/windows/runner/flutter_window.cpp',
            'flutter/windows/runner/resources/app_icon.ico', 'flutter/assets/icon.svg', 'res/icon.ico', 'res/tray-icon.ico',
