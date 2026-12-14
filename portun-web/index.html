@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- la consola pone aquí un valor nuevo en cada carga (estilos de la terminal) -->
+  <meta name="csp-nonce" content="__CSP_NONCE__">
+  <title>Portun · Cliente web</title>
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+  <header>
+    <svg class="logo" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><rect width="16" height="16" rx="3.5" fill="#0E1116"/><path d="M4 13.5V8a4 4 0 0 1 8 0v5.5" fill="none" stroke="#B8652A" stroke-width="2"/><circle cx="8" cy="9" r="1.75" fill="#B8652A"/></svg><strong>Portun</strong> <span class="muted">· cliente web</span>
+    <details id="about">
+      <summary>Acerca de</summary>
+      <div class="menu about">
+        <p><strong>Portun</strong> · cliente web</p>
+        <p class="muted">Tus llaves. Tus servidores. Tu control.</p>
+        <p><a href="https://portun.net" target="_blank" rel="noopener">Website</a> · <a href="https://portun.net/privacy" target="_blank" rel="noopener">Privacy Statement</a></p>
+        <p>This software is licensed under AGPL 3.0<br><a href="https://portun.net/source" target="_blank" rel="noopener">Source code is available here</a></p>
+        <p class="subtle">Copyright © Portun. Originally forked from RustDesk.</p>
+      </div>
+    </details>
+    <span id="peer" class="muted"></span>
+    <nav id="tools" hidden>
+      <span id="lat" class="muted" title="Retardo de ida y vuelta"></span>
+      <label id="monwrap" hidden>Monitor <select id="monitor"></select></label>
+      <label>Imagen <select id="quality">
+        <option value="Best">Nítida</option>
+        <option value="Balanced" selected>Equilibrada</option>
+        <option value="Low">Rápida</option>
+      </select></label>
+      <details id="keys">
+        <summary>Teclas</summary>
+        <div class="menu">
+          <button type="button" data-k="win">Windows</button>
+          <button type="button" data-k="alttab">Alt+Tab</button>
+          <button type="button" data-k="winr">Windows+R (Ejecutar)</button>
+          <button type="button" data-k="taskmgr">Ctrl+Mayús+Esc (Administrador de tareas)</button>
+          <button type="button" data-k="wind">Windows+D (Escritorio)</button>
+          <button type="button" data-k="winl">Windows+L (Bloquear)</button>
+        </div>
+      </details>
+      <button id="filesbtn" type="button">Archivos</button>
+      <button id="termbtn" type="button" title="Consola de comandos del equipo, con el usuario de su sesión, sin tomar la pantalla">Terminal</button>
+      <button id="chatbtn" type="button">Chat</button>
+      <button id="kbd" type="button" title="Mostrar el teclado (tabletas y celulares)" aria-label="Teclado en pantalla">⌨</button>
+      <label title="Oír el sonido del equipo remoto"><input type="checkbox" id="sound"> Sonido</label>
+      <label title="El técnico solo mira: no envía ratón ni teclado"><input type="checkbox" id="viewonly"> Solo ver</label>
+      <label title="El usuario del equipo no puede usar su teclado ni ratón mientras dure la sesión"><input type="checkbox" id="block"> Bloquear usuario</label>
+      <label title="Al desconectarse, la sesión de Windows del equipo queda bloqueada"><input type="checkbox" id="lockend"> Bloquear al salir</label>
+      <label id="recwrap" title="Graba la pantalla del equipo y la guarda en la consola, en el registro de la sesión"><input type="checkbox" id="rec"> Grabar</label>
+      <span id="recdot" class="recdot" role="status" hidden>● Grabando</span>
+      <button id="cad" type="button">Ctrl+Alt+Supr</button>
+      <button id="typebtn" type="button" title="Teclea un texto en el equipo remoto, también en la pantalla de inicio de sesión de Windows">Escribir texto</button>
+      <button id="restart" type="button">Reiniciar equipo</button>
+      <button id="refresh" type="button">Refrescar imagen</button>
+      <button id="full" type="button">Pantalla completa</button>
+      <button id="hangup" type="button" class="danger">Desconectar</button>
+    </nav>
+  </header>
+  <main>
+    <form id="connect">
+      <h1>Conectar a un equipo</h1>
+      <label>ID del equipo <input id="rid" inputmode="numeric" autocomplete="off" required></label>
+      <details>
+        <summary>Servidor</summary>
+        <label>Servidor de IDs (WebSocket) <input id="rs" required></label>
+        <label>Relay (WebSocket) <input id="relay" required></label>
+        <label>Clave pública del servidor <input id="key" required></label>
+      </details>
+      <button type="submit">Conectar</button>
+    </form>
+    <form id="pw" hidden>
+      <h1>Contraseña del equipo</h1>
+      <p id="pwmsg" class="muted"></p>
+      <label>Contraseña <input id="pwd" type="password" autocomplete="off" required></label>
+      <button type="submit">Entrar</button>
+    </form>
+    <p id="status" role="status" aria-live="polite"></p>
+ <aside id="chat" hidden aria-labelledby="chath">
+      <div class="fhead"><h2 id="chath">Chat con el usuario</h2><button type="button" id="chatclose" aria-label="Cerrar el chat">✕</button></div>
+      <ul id="chatlog" aria-live="polite"></ul>
+      <form id="chatform"><input id="chatmsg" aria-label="Mensaje" autocomplete="off" maxlength="2000"><button type="submit">Enviar</button></form>
+    </aside>
+    <input id="kbdin" aria-hidden="true" tabindex="-1" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <canvas id="screen" tabindex="0" hidden aria-label="Pantalla del equipo remoto"></canvas>
+    <div id="dropzone" hidden><p>⬆ Suelta para enviar al Escritorio del equipo remoto</p></div>
+  </main>
+  <dialog id="restartdlg" aria-labelledby="rh">
+    <h2 id="rh">¿Reiniciar el equipo remoto?</h2>
+    <p>Se cerrarán los programas abiertos del usuario sin guardar. La conexión se recupera sola cuando el equipo vuelva (hasta 10 minutos).</p>
+    <div class="row"><button type="button" id="rcancel" class="ghost">Cancelar</button><button type="button" id="rok" class="danger-solid">Reiniciar</button></div>
+  </dialog>
+  <dialog id="typedlg" aria-labelledby="th">
+    <form id="typeform" method="dialog">
+      <h2 id="th">Escribir texto en el equipo</h2>
+      <p class="small">Pegue o escriba aquí, por ejemplo, la contraseña de Windows. Se teclea en el equipo letra por letra, donde esté el cursor. No se guarda.</p>
+      <label>Texto <input id="typetext" type="password" autocomplete="off" maxlength="512"></label>
+      <label class="check"><input type="checkbox" id="typeshow"> Mostrar</label>
+      <label class="check"><input type="checkbox" id="typeenter" checked> Pulsar Intro al final</label>
+      <div class="row"><button type="button" id="tcancel" class="ghost">Cancelar</button><button type="submit" id="tok">Escribir</button></div>
+    </form>
+  </dialog>
+  <dialog id="termdlg" aria-labelledby="tth">
+    <div class="fhead"><h2 id="tth">Terminal del equipo</h2><span id="tinfo" class="small" role="status"></span><button type="button" id="tclose" aria-label="Cerrar la terminal">✕</button></div>
+    <div id="termbox"></div>
+  </dialog>
+ <dialog id="files" aria-labelledby="fh">
+    <div class="fhead">
+      <h2 id="fh">Archivos del equipo</h2>
+      <button type="button" id="fclose" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="fbar">
+      <button type="button" id="fup" title="Carpeta superior">↑ Subir nivel</button>
+      <input id="fpath" aria-label="Carpeta del equipo remoto" spellcheck="false">
+      <button type="button" id="fgo">Ir</button>
+      <label class="btnlike">Enviar archivos al equipo<input type="file" id="fpick" multiple hidden></label>
+    </div>
+    <p id="fstatus" class="muted" role="status"></p>
+    <div class="flist" tabindex="-1">
+      <table>
+        <thead><tr><th scope="col">Nombre</th><th scope="col">Tamaño</th><th scope="col">Modificado</th><th scope="col"><span class="sr">Acciones</span></th></tr></thead>
+        <tbody id="frows"></tbody>
+      </table>
+    </div>
+    <ul id="ftransfers" aria-label="Transferencias"></ul>
+    <p class="muted small">Arrastre archivos aquí para enviarlos a la carpeta abierta. Las carpetas se descargan en .zip.</p>
+  </dialog>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

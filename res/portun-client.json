@@ -1,0 +1,21 @@
+{
+  "app-name": "Portun",
+  "override-settings": {
+    "custom-rendezvous-server": "",
+    "relay-server": "",
+    "api-server": "",
+    "key": "",
+    "enable-check-update": "N",
+    "allow-auto-update": "N",
+    "hide-server-settings": "Y",
+    "hide-proxy-settings": "Y",
+    "hide-powered-by-me": "Y"
+  },
+  "default-settings": {
+    "theme": "dark",
+    "allow-remove-wallpaper": "Y",
+    "enable-lan-discovery": "N",
+    "allow-auto-disconnect": "Y",
+    "auto-disconnect-timeout": "30"
+  }
+}

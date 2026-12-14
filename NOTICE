@@ -1,0 +1,15 @@
+Portun
+Copyright © Portun, por sus cambios.
+
+Portun es una versión modificada de RustDesk 1.5.5 (https://github.com/rustdesk/rustdesk),
+Copyright © Purslane Tech Pte. Ltd. y colaboradores. Los cambios los genera portun_patch.py
+(en este repositorio) y se conservan los avisos de copyright de cada archivo.
+RustDesk es una marca de Purslane Tech Pte. Ltd.; Portun no es un producto de RustDesk ni está
+respaldado por ellos.
+
+Este programa es software libre: puede redistribuirlo y modificarlo bajo los términos de la
+GNU Affero General Public License, versión 3 (AGPL-3.0), publicada por la Free Software Foundation.
+Se distribuye sin ninguna garantía, ni siquiera la implícita de comerciabilidad o idoneidad para un
+propósito particular. Texto completo en LICENCE y en https://www.gnu.org/licenses/agpl-3.0.html.
+
+Código fuente: https://gitlab.com/portun/portun (cada versión publicada indica el commit exacto del que se compiló).
